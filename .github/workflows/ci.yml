@@ -1,0 +1,66 @@
+name: Verificación
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  controles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      CARGO_TERM_COLOR: never
+      npm_config_loglevel: error
+    steps:
+      - name: Reject untrusted source before checkout
+        if: >-
+          (github.event_name == 'pull_request' &&
+          (github.event.pull_request.head.repo.id != github.event.repository.id ||
+          !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))) ||
+          (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Excel y conciliación por concepto
+        run: |
+          python -B qa/boundary.py
+          python -B -m unittest discover -s qa
+          python -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.txt
+          python -B -m unittest discover -s etl -t . -v
+      - name: Saldos y movimientos
+        working-directory: control-saldos
+        run: |
+          cargo fmt --check
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Migraciones y acceso por fila
+        run: |
+          shellcheck qa-sql/verificar.sh
+          bash qa-sql/verificar.sh
+      - name: Portal de RH
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm audit --omit=dev --audit-level=high
+          npm test
+          npm run typecheck
+          npm run lint
+          shellcheck tests/comprobar.sh
+          bash tests/comprobar.sh

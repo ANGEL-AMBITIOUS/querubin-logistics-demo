@@ -1,0 +1,35 @@
+.ensayo {
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ensayo summary {
+  color: var(--brand);
+  font-weight: 650;
+  min-height: 44px;
+  padding-block: 13px;
+  cursor: pointer;
+}
+.campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 12px;
+  margin-block: 16px;
+  align-items: end;
+}
+.campos label { min-width: 0; }
+.campos :is(input,select) { display: block; width: 100%; margin-top: 5px; }
+.salida {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+.salida p { color: var(--ink); }
+.salida span { margin-right: 6px; }

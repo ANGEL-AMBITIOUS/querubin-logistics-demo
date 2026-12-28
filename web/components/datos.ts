@@ -2,6 +2,7 @@ import { getSupabase } from "../lib/supabase"
 
 import { validarPadron, fechaCDMX, vigencia } from "../lib/pulso"
 import { leerVistas, type Perfil, type Vistas } from "./panel"
+import { mensajeVacaciones, validarCalendario } from "./vacaciones"
 export * from "./panel"
 
 export async function leerPanel(signal: AbortSignal) {
@@ -36,15 +37,17 @@ export type Operaciones = {
   ocupado: boolean
 }
 
-const rechazos = new Map([
-  ["Revisar fechas", "Selecciona fechas del 21 dic 2026 al 29 ene 2027."],
-  ["Antigüedad", "Aún no se cumple el primer año de antigüedad."],
-  ["Sin días hábiles", "El periodo debe incluir al menos un día hábil."],
-  ["Sin saldo", "El saldo disponible no alcanza para esas fechas."],
-  ["Solapada", "Las fechas coinciden con otra solicitud aprobada o pendiente."],
-  ["Cobertura", "El área quedaría sin cobertura. Elige otras fechas."],
-  ["El folio ya tiene resolución", "Otro responsable ya resolvió la solicitud."],
-])
+// Una falla del calendario solo debe impedir nuevas solicitudes, no la lectura del panel.
+export async function leerCalendario(signal: AbortSignal) {
+  try {
+    const cliente = getSupabase()
+    const { data, error } = await cliente.rpc("calendario_vacaciones")
+      .abortSignal(AbortSignal.any([signal, AbortSignal.timeout(4000)]))
+    return error ? null : validarCalendario(data)
+  } catch {
+    return null
+  }
+}
 
 export async function registrar(cambio: Cambio, titular: Perfil) {
   const cliente = getSupabase()
@@ -63,9 +66,9 @@ export async function registrar(cambio: Cambio, titular: Perfil) {
     : cliente.rpc("solicitar_vacaciones", { p_inicio: cambio.inicio, p_fin: cambio.fin })
 
   const { data, error } = await operacion.abortSignal(AbortSignal.timeout(10000))
-  if (error?.code === "42501") return "Tu perfil no tiene permiso para esta operación."
-  if (error?.code === "23514") {
-    return rechazos.get(error.message) ?? "No se autorizó el cambio. Revisa los datos."
+  if (error) {
+    const mensaje = mensajeVacaciones(error, "folio" in cambio ? undefined : cambio)
+    if (mensaje) return mensaje
   }
   if (error || typeof data !== "string" || ("folio" in cambio && data !== cambio.folio)) {
     throw new Error("Sin confirmación")

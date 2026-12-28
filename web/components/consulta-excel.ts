@@ -64,37 +64,50 @@ function comprobar(x: Consulta, panel: Panel, clave: string) {
   return x
 }
 
-type Respuesta = { id: string, valor?: Consulta, fallo?: string }
+type Respuesta = {
+  id: string, panel: Panel, intento: number, valor?: Consulta, jornada?: Jornada[], fallo?: string
+}
 export function useConsulta(datos: Panel, seleccion: Seleccion) {
   const { clave = datos.perfil.emp_id, fecha, incidencia, fechaSueldo } = seleccion
   const [respuesta, guardar] = useState<Respuesta>()
   const [intento, reintentar] = useState(0)
-  const id = JSON.stringify([datos.leido,clave,fecha,incidencia,fechaSueldo,intento])
+  const { rol, emp_id, area } = datos.perfil
+  const id = JSON.stringify([rol,emp_id,area,clave,fecha,incidencia,fechaSueldo,
+    datos.saldos.map(p => [p.emp_id,p.area])])
   useEffect(() => {
     const control = new AbortController()
     async function leer() {
+      const lectura = { id, panel: datos, intento }
       let fallo = "No se pudo verificar el expediente. Revisa la fecha y vuelve a intentar."
+      let transitorio = true
       try {
-        const { data, error } = await getSupabase().rpc("operacion_excel", {
+        const { data, error, status } = await getSupabase().rpc("operacion_excel", {
           p_clave: clave,
           p_fecha: fecha ?? null,
           p_incidencia: incidencia ?? null,
           p_fecha_sueldo: fechaSueldo ?? null,
         }).abortSignal(AbortSignal.any([control.signal, AbortSignal.timeout(4000)]))
         if (control.signal.aborted) return
+        transitorio = Boolean(error && error.code !== "42501" && (status === 0 || status >= 500))
         if (!error && data) {
-          guardar({ id, valor: comprobar(data, datos, clave) })
+          const valor = comprobar(data, datos, clave)
+          guardar({ ...lectura, valor, jornada: valor.jornada })
           return
         }
         if (error?.code === "42501") fallo = "Tu perfil no puede abrir esta consulta."
       } catch {
         // Una respuesta incompleta, tardía o de otra persona nunca reemplaza la selección.
       }
-      if (!control.signal.aborted) guardar({ id, fallo })
+      if (!control.signal.aborted) guardar(previa => ({ ...lectura, fallo,
+        jornada: transitorio && previa?.id === id ? previa.jornada : undefined,
+      }))
     }
     void leer()
     return () => control.abort()
-  }, [id, datos, clave, fecha, incidencia, fechaSueldo])
-  const actual = respuesta?.id === id ? respuesta : undefined
-  return { consulta: actual?.valor, fallo: actual?.fallo, repetir: () => reintentar(i => i + 1) }
+  }, [id, datos, clave, fecha, incidencia, fechaSueldo, intento])
+  // Solo la jornada del mismo alcance puede mantener los filtros mientras se revalida el panel.
+  const misma = respuesta?.id === id ? respuesta : undefined
+  const actual = misma?.panel === datos && misma.intento === intento ? misma : undefined
+  return { consulta: actual?.valor, jornada: misma?.jornada,
+    fallo: actual?.fallo, repetir: () => reintentar(i => i + 1) }
 }

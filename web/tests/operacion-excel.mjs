@@ -60,6 +60,64 @@ async function probarFocoFecha(page, campo) {
   assert.fail('El calendario no libera el foco')
 }
 
+async function probarRetornos(page,state) {
+  const actualizar=page.getByRole('button',{name:/Actualizar datos/})
+  await page.locator('#revisar-area').press('Enter')
+  await page.waitForSelector('#solicitudes:focus')
+  await page.selectOption('#jornada-personal','Descanso')
+  await page.locator('a:has(#persona-E01)').press('Enter')
+  await page.locator('#buscar-persona').waitFor({state:'detached'})
+  state.otraPersona=true
+  await page.goBack()
+  const reintentar=page.locator('#directorio [role=alert] button')
+  await reintentar.waitFor()
+  assert.equal(await page.locator('#directorio [data-state=empty]').count(),0)
+  state.otraPersona=false
+  await reintentar.press('Enter')
+  await page.waitForSelector('a:focus #persona-E01')
+
+  const solicitud=page.locator('[data-solicitud=SE01]')
+  await solicitud.press('Enter')
+  const motivo='Relevo confirmado'
+  await page.fill('#motivo',motivo)
+  const pausa=Promise.withResolvers()
+  state.esperaJornada=pausa.promise
+  try {
+    await actualizar.click()
+    await page.waitForSelector('#directorio [data-state=loading]')
+    assert.equal(await page.locator('#directorio [data-state=empty]').count(),0)
+    assert.equal(await page.inputValue('#motivo'),motivo)
+    assert.equal(await page.locator('#aprobar:disabled,#rechazar:disabled').count(),2)
+  } finally {
+    delete state.esperaJornada
+    pausa.resolve()
+  }
+  await page.waitForSelector('#aprobar:enabled')
+  assert.equal(await page.inputValue('#motivo'),motivo)
+  state.resolved='SE01'
+  await actualizar.click()
+  await solicitud.waitFor({state:'detached'})
+  await page.goBack()
+  await page.waitForSelector('#area-cobertura:focus')
+  assert.equal(await page.locator('#revisar-area').count(),0)
+  delete state.resolved
+  await actualizar.click()
+  await page.waitForSelector('#revisar-area')
+
+  for(const [seccion,area,fecha] of [['solicitudes','Sector B','2027-01-01'],['directorio','Sector C','2027-01-20']]) {
+    await page.selectOption('#area-cobertura',area)
+    await page.selectOption('#fecha-cobertura',fecha)
+    const indicador=page.locator(`[data-zone=indicadores] a[href$="seccion=${seccion}"]`)
+    await indicador.press('Enter')
+    await page.waitForSelector('#'+seccion+':focus')
+    await page.goBack()
+    await indicador.waitFor()
+    assert.equal(await page.inputValue('#area-cobertura'),area)
+    assert.equal(await page.inputValue('#fecha-cobertura'),fecha)
+    assert(await indicador.evaluate(el=>el===document.activeElement))
+  }
+}
+
 export async function probarExcel(page,state) {
   assert.equal(await page.locator('footer [role="status"][data-state="success"]').count(),1)
   const desglose=page.locator('button[aria-controls="detalle-2026-Q24"]')
@@ -70,10 +128,11 @@ export async function probarExcel(page,state) {
   await page.selectOption('#area-cobertura','Sector C')
   const day = page.locator('#fecha-cobertura')
   if(await day.inputValue()!=='2027-01-20') {
-    assert.match(await page.locator('#resumen-cobertura').innerText(),/sin confirmar/i)
+    assert.match(await page.locator('#resumen-cobertura').innerText(),/festivo/i)
     await day.selectOption('2027-01-20')
   }
   assert.deepEqual(await page.locator('#resumen-cobertura dd').allInnerTexts().then(xs=>xs.slice(0,5)),['2','1','1','1','0'])
+  await probarRetornos(page,state)
   const mapa=page.locator('#mapa-excel')
   assert.equal(await mapa.count(),1)
   for(const [nombre,id] of [
@@ -91,7 +150,8 @@ export async function probarExcel(page,state) {
   await page.selectOption('#jornada-personal','Presente')
   assert.equal(await page.locator('.personal-rh tbody tr').count(),0)
   await page.selectOption('#jornada-personal','Descanso')
-  assert.equal(await page.locator('.personal-rh tbody tr').count(),10)
+  assert.equal(await page.locator('.directorio-tabla tbody tr:not(.detalle-saldo)').count(),10)
+  assert.equal(await page.locator('.detalle-saldo:visible').count(),0)
   await page.locator('nav[aria-label=Portal] a[href="?vista=general"]').click()
   await page.selectOption('#mes-nomina','2026-11')
   assert.equal(await page.locator('.quincenas').count(),0)

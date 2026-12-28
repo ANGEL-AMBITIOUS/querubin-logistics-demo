@@ -1,3 +1,4 @@
+import "./registro.css"
 import { RefreshCw, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { RealtimeChannel } from "@supabase/supabase-js"
@@ -9,8 +10,8 @@ import { Tablero } from "./tablero"
 import { useSearchParams } from "next/navigation"
 import { Consultas, Atajos, type VistaExcel } from "./consultas"
 import type { Seleccion } from "./consulta-excel"
-import { General } from "./general"
-import { Personal } from "./personal"
+import { General, type MemoriaGeneral } from "./general"
+import { Personal, type MemoriaPersonal } from "./personal"
 import { Nomina } from "./nomina"
 import { Asistente } from "./asistente"
 
@@ -23,6 +24,8 @@ type Aviso = {
 
 export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode }) {
   const ruta = useSearchParams().get("vista")
+  const [personal, recordarPersonal] = useState<MemoriaPersonal["entrada"]>()
+  const [general, recordarGeneral] = useState<MemoriaGeneral["entrada"]>()
   const [datos, guardarDatos] = useState<Lectura>()
   const [fallo, guardarFallo] = useState("")
   const [aviso, guardarAviso] = useState<Aviso>()
@@ -47,6 +50,8 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
       const alcance = JSON.stringify([resultado.perfil.rol,resultado.perfil.emp_id,resultado.perfil.area])
       if (identidad.current && identidad.current !== alcance) {
         seleccionar({})
+        recordarPersonal(undefined)
+        recordarGeneral(undefined)
         guardarAviso(undefined)
       }
       identidad.current = alcance
@@ -57,6 +62,8 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
       if (control.signal.aborted) return
       control.abort()
       if (error instanceof SinPerfil) {
+        recordarPersonal(undefined)
+        recordarGeneral(undefined)
         guardarDatos(undefined)
         guardarFallo("No hay un perfil autorizado. Solicita acceso a Recursos Humanos.")
       } else if (error instanceof DetalleIncompleto) {
@@ -67,7 +74,7 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
     } finally {
       if (consulta.current === control) consulta.current = null
     }
-  }, [guardarAviso, seleccionar])
+  }, [guardarAviso, seleccionar, recordarPersonal, recordarGeneral])
 
   useEffect(() => {
     activo.current = true
@@ -195,41 +202,44 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
       <span className="sr-only">Actualizar datos. </span><RefreshCw aria-hidden size={14} />{desactualizado ? "Sin dato fresco" : "Actualizado hace " + edad + " s"}
     </button>
   )
+  const registro = datos?.modo !== "nomina" && (vista === "personal" || vista === "general")
+  const navegacion = datos?.modo === "personal" && (
+    <nav className="navegacion" aria-label="Portal">
+      {Object.entries(vistas).map(([id, etiqueta]) => (
+        <a key={id} href={"?vista=" + id} aria-label={registro ? etiqueta : undefined} aria-current={vista === id ? "page" : undefined}
+          onClick={e => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            if (vista !== id) window.history.pushState(null, "", "?vista=" + id)
+          }}>{registro && id === "general" ? <><span className="nav-amplia">Vista general</span><span className="nav-breve">General</span></> : etiqueta}</a>
+      ))}
+      {datos.perfil.rol === "rh" && (
+        <a id="mapa-excel" aria-label="Libro de Excel" href="?vista=control&seccion=libro"
+          aria-current={vista==="control" ? "page" : undefined}
+          onClick={e=>{
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            const href = e.currentTarget.search
+            if (window.location.search !== href) window.history.pushState(null,"",href)
+            else document.getElementById("libro")?.focus()
+          }}>{registro ? <>Libro<span className="nav-amplia"> de Excel</span></> : "Libro de Excel"}</a>
+      )}
+    </nav>
+  )
   return (
     <>
-      <header className={operacion ? "compacto" : "portal"} data-zone={operacion ? "topnav" : "cabecera"}>
+      <header className={registro ? "registro" : operacion ? "compacto" : "portal"} data-zone={operacion ? "topnav" : "cabecera"}>
         <div className="barra mx-auto max-w-7xl">
           <span className="hidden md:block">
             {datos?.modo === "personal" ? datos.perfil.alias + " · " + datos.perfil.emp_id : datos?.perfil.alias}
           </span>
           {marca}
+          {registro && navegacion}
           <div className="herramientas"><Apariencia />{salida}</div>
         </div>
       </header>
-      {datos?.modo === "personal" && (
-        <nav className="navegacion" aria-label="Portal">
-          {Object.entries(vistas).map(([id, etiqueta]) => (
-            <a key={id} href={"?vista=" + id} aria-current={vista === id ? "page" : undefined}
-              onClick={e => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                e.preventDefault()
-                if (vista !== id) window.history.pushState(null, "", "?vista=" + id)
-              }}>{etiqueta}</a>
-          ))}
-          {datos.perfil.rol === "rh" && (
-            <a id="mapa-excel" href="?vista=control&seccion=libro"
-              aria-current={vista==="control" ? "page" : undefined}
-              onClick={e=>{
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-                e.preventDefault()
-                const href = e.currentTarget.search
-                if (window.location.search !== href) window.history.pushState(null,"",href)
-                else document.getElementById("libro")?.focus()
-              }}>Libro de Excel</a>
-          )}
-        </nav>
-      )}
-      <main key={JSON.stringify([rol,emp_id,area])} data-zone="page" className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+      {!registro && navegacion}
+      <main key={JSON.stringify([rol,emp_id,area])} data-zone="page" className={`mx-auto max-w-7xl px-4 py-4 sm:px-6${registro ? " registro-hoja" : ""}`}>
         {desactualizado && (
           <div data-state={datos ? "stale" : "error"} className="mensaje" role="alert">
             {fallo || "La consulta venció."} {datos && "Cambios en pausa hasta actualizar."}
@@ -238,8 +248,9 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
         )}
         {respaldo && !desactualizado && datos && (
           <div data-state="partial" className="mensaje riesgo" role="status">
-            Avisos en vivo interrumpidos. Consultamos los datos cada 60 segundos mientras esta pestaña esté visible.
-            <button onClick={() => cambiarIntento(n => n + 1)}>Reconectar avisos</button>
+            {registro ? "Sin avisos en vivo. Actualización cada 60 s con esta pestaña visible." :
+              "Avisos en vivo interrumpidos. Consultamos los datos cada 60 segundos mientras esta pestaña esté visible."}
+            <button onClick={() => cambiarIntento(n => n + 1)}>{registro ? "Reconectar" : "Reconectar avisos"}</button>
           </div>
         )}
         {!datos && !fallo && (
@@ -259,15 +270,16 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
         )}
         {datos?.modo === "personal" && !desactualizado && <>
           {extra && <Consultas datos={datos} seleccion={seleccion} elegir={elegir} vista={extra}/>}
-          {vista === "general" && <General datos={datos} />}
-          {vista === "personal" && <Personal datos={datos} seleccion={seleccion} elegir={elegir} {...permisos} />}
+          {vista === "general" && <General datos={datos} memoria={{ entrada: general, guardar: recordarGeneral }} />}
+          {vista === "personal" && <Personal datos={datos} seleccion={seleccion} elegir={elegir}
+            memoria={{ entrada: personal, guardar: recordarPersonal }} {...permisos} />}
           {operacion && <Tablero datos={datos} {...permisos} refrescar={refrescar} />}
           {vista === "asistente" && <><Asistente datos={datos} {...permisos} /><div className="mt-4"><Atajos rh={false} preparar={()=>seleccionar({})}/></div></>}
         </>}
         {datos && (
           <footer className="pie">
             <p role={!operacion && !desactualizado ? "status" : undefined}
-              data-state={!operacion && !desactualizado ? "success" : undefined}>Base de demostración: 18 dic 2026 · CDMX · Datos sintéticos · Sin pagos reales</p>
+              data-state={!operacion && !desactualizado ? "success" : undefined}>Base de demostración: 18 dic 2026 · CDMX · Datos simulados · Sin pagos reales</p>
             {!operacion && refrescar}
           </footer>
         )}

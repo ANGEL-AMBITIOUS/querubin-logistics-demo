@@ -70,6 +70,7 @@ sql < qa-sql/operacion.sql
 sql < qa-sql/catalogo.sql
 sql < qa-sql/revision.sql
 sql < qa-sql/mandril.sql
+sql < qa-sql/calendario.sql
 sql < qa-sql/ensayo_cierres.sql
 sql < supabase/sql/ensayo_cierres.sql
 sql < supabase/sql/inventario.sql
@@ -96,6 +97,7 @@ sql < qa-sql/operacion.sql
 sql < qa-sql/catalogo.sql
 sql < qa-sql/revision.sql
 sql < qa-sql/mandril.sql
+sql < qa-sql/calendario.sql
 sql < qa-sql/ensayo_cierres.sql
 sql < supabase/sql/ensayo_cierres.sql
 sql < supabase/sql/inventario.sql

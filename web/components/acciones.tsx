@@ -1,7 +1,10 @@
 import { CalendarPlus, Check, X } from "lucide-react"
-import { useState, type FormEvent } from "react"
-import { puedeResolver, type Operaciones, type Perfil, type Saldo, type Solicitud } from "./datos"
+import { useEffect, useState, type FormEvent } from "react"
+import { leerCalendario, puedeResolver, type Operaciones, type Perfil, type Saldo, type Solicitud } from "./datos"
 import { dias, fecha } from "./formato"
+import { validarPeriodo, type CalendarioVacaciones } from "./vacaciones"
+
+const fechaCompleta = (dia: string) => `${fecha(dia)} ${dia.slice(0, 4)}`
 
 type NuevaProps = Operaciones & {
   propio: Saldo
@@ -13,14 +16,35 @@ export function Nueva({ propio, cerrar, enviada, guardar, ocupado }: NuevaProps)
   const [inicio, cambiarInicio] = useState("")
   const [fin, cambiarFin] = useState("")
   const [confirmado, confirmar] = useState(false)
-  const motivo = propio.anios < 1 ? "Debes cumplir un año de antigüedad."
-    : propio.saldo < 1 ? "No quedan días disponibles."
-      : fin && fin < inicio ? "La fecha final debe ser igual o posterior al inicio." : ""
-  const bloqueado = ocupado || !inicio || !fin || Boolean(motivo) || !confirmado
+  const [calendario, cambiarCalendario] = useState<CalendarioVacaciones | null>()
+  const [intento, cambiarIntento] = useState(0)
+
+  useEffect(() => {
+    const control = new AbortController()
+    void leerCalendario(control.signal).then(resultado => {
+      if (!control.signal.aborted) cambiarCalendario(resultado)
+    })
+    return () => control.abort()
+  }, [intento])
+
+  function reintentar() {
+    confirmar(false)
+    cambiarCalendario(undefined)
+    cambiarIntento(n => n + 1)
+  }
+
+  const errorFechas = calendario && inicio && fin && validarPeriodo(calendario, inicio, fin)
+  const impedimento = propio.anios < 1 ? "Debes cumplir un año de antigüedad."
+    : propio.saldo < 1 ? "No quedan días disponibles." : null
+  const motivo = errorFechas || impedimento
+  const bloqueado = ocupado || !calendario || !inicio || !fin || Boolean(motivo) || !confirmado
+  const minimoFin = calendario && inicio >= calendario.desde && inicio <= calendario.hasta ? inicio : calendario?.desde
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
-    if (!bloqueado && await guardar({ inicio, fin })) enviada()
+    if (bloqueado) return
+    if (await guardar({ inicio, fin })) enviada()
+    else reintentar()
   }
 
   return (
@@ -31,22 +55,31 @@ export function Nueva({ propio, cerrar, enviada, guardar, ocupado }: NuevaProps)
           <X size={18} aria-hidden />
         </button>
       </div>
-      <p>{propio.alias} · {dias(propio.saldo)} disponibles · 21 dic 2026 al 29 ene 2027</p>
+      <p>{propio.alias} · {dias(propio.saldo)} disponibles
+        {calendario && ` · ${fechaCompleta(calendario.desde)} al ${fechaCompleta(calendario.hasta)}`}
+      </p>
+      {calendario === undefined && <p role="status" data-state="loading">Consultando calendario…</p>}
+      {calendario === null && <div className="campos" data-state="error">
+        <p role="alert">No pudimos verificar el calendario. Puedes seguir consultando tu saldo y tus solicitudes.</p>
+        <button type="button" onClick={reintentar} disabled={ocupado}>Reintentar calendario</button>
+      </div>}
       <div className="campos">
         <label>Inicio
-          <input id="inicio" type="date" required min="2026-12-21" max="2027-01-29"
-            value={inicio} disabled={ocupado} onChange={(e) => { cambiarInicio(e.target.value); confirmar(false) }} />
+          <input id="inicio" type="date" required min={calendario?.desde} max={calendario?.hasta}
+            aria-invalid={Boolean(errorFechas)} aria-describedby={calendario ? "ayuda-fechas" : undefined}
+            value={inicio} disabled={ocupado || !calendario} onChange={(e) => { cambiarInicio(e.target.value); confirmar(false) }} />
         </label>
         <label>Fin
-          <input id="fin" type="date" required min={inicio || "2026-12-21"} max="2027-01-29"
-            value={fin} disabled={ocupado} onChange={(e) => { cambiarFin(e.target.value); confirmar(false) }} />
+          <input id="fin" type="date" required min={minimoFin} max={calendario?.hasta}
+            aria-invalid={Boolean(errorFechas)} aria-describedby={calendario ? "ayuda-fechas" : undefined}
+            value={fin} disabled={ocupado || !calendario} onChange={(e) => { cambiarFin(e.target.value); confirmar(false) }} />
         </label>
       </div>
-      {inicio && fin && !motivo && (
+      {calendario && inicio && fin && !motivo && (
         <label className="confirmacion">
           <input id="confirmar" type="checkbox" required checked={confirmado} disabled={ocupado}
             onChange={e => confirmar(e.target.checked)} />
-          Confirmo mi solicitud del {fecha(inicio)} {inicio.slice(0,4)} al {fecha(fin)} {fin.slice(0,4)}.
+          Confirmo mi solicitud del {fechaCompleta(inicio)} al {fechaCompleta(fin)}.
         </label>
       )}
       <div className="campos">
@@ -54,9 +87,11 @@ export function Nueva({ propio, cerrar, enviada, guardar, ocupado }: NuevaProps)
           <CalendarPlus size={16} aria-hidden /> Enviar solicitud
         </button>
       </div>
-      {motivo ? <p role="alert">{motivo}</p> : (
-        <p>Se validan saldo y cobertura al enviar. Se excluyen fines de semana, 25 dic y 1 ene.</p>
-      )}
+      {calendario && (motivo ? <p id="ayuda-fechas" role="alert">{motivo}</p> : (
+        <p id="ayuda-fechas">Se validan saldo y cobertura al enviar. Se excluyen los fines de semana
+          {calendario.festivos.length > 0 && ` y los festivos: ${calendario.festivos.map(fecha).join(", ")}`}.
+        </p>
+      ))}
     </form>
   )
 }

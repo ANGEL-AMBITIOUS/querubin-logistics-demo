@@ -28,14 +28,17 @@ export function coberturaComprobada(cobertura: Panel['cobertura'], saldos: Pick<
   return completo ? hoy : []
 }
 
+// Una fila ausente no basta para declarar un descanso.
+export function calendarioLaboral(fecha: string, festivos: readonly { fecha: string }[] = []) {
+  const dia = new Date(fecha+'T00:00:00Z').getUTCDay()
+  return { festivo: festivos.some(d => d.fecha === fecha), finSemana: dia === 0 || dia === 6 }
+}
+
 export function pulso(datos: Source, fecha: string) {
   const { perfil, saldos, solicitudes, certificados } = datos
   validarPadron(saldos)
   const hoy = coberturaComprobada(datos.cobertura,saldos,fecha)
-  // La vista de cobertura solo incluye días hábiles. Una fecha ausente no prueba un descanso.
-  const festivo = datos.festivos?.some(d=>d.fecha===fecha) ?? false
-  const dia = new Date(fecha+'T00:00:00Z').getUTCDay()
-  const finSemana = dia===0 || dia===6
+  const {festivo, finSemana} = calendarioLaboral(fecha, datos.festivos)
   const completo = perfil.rol!=='empleado' && !festivo && !finSemana && hoy.length>0
   const pendientes = solicitudes.filter(s=>s.estado==='Pendiente')
   const aplica = (s: Solicitud) => s.inicio<=fecha && s.fin>=fecha

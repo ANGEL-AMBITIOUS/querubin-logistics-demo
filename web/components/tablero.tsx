@@ -191,7 +191,7 @@ export function Tablero(props: TableroProps) {
             <button onClick={() => verSeccion("vacaciones")}>Ver todas</button>
           </div>}
           <div data-zone="bento" className="grid gap-4 lg:grid-cols-[35fr_65fr]">
-            <Resumen cobertura={cobertura} propio={propio} plantilla={datos.saldos.filter(p=>saldos.some(s=>s.area===p.area))} />
+            <Resumen cobertura={cobertura} festivos={datos.festivos} propio={propio} plantilla={datos.saldos.filter(p=>saldos.some(s=>s.area===p.area))} />
             <Cola key={seccion} datos={datos} saldos={saldos} seccion={seccion}
               casos={casos[seccion]} ocupado={ocupado} guardar={guardar} />
             <section className={tarjeta}>

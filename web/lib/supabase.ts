@@ -38,9 +38,15 @@ function limpiarVerificadores() {
 }
 
 // La pestaña solo recuerda si se pidió el mapa. Nunca conserva una URL de retorno.
-export function recordarMapa(guardar: boolean) {
-  if (guardar) sessionStorage.setItem("ql-mapa", "1")
-  else sessionStorage.removeItem("ql-mapa")
+export function iniciarGoogle(mapa: boolean) {
+  sessionStorage.setItem("ql-mapa", mapa ? "1" : "0")
+}
+
+export function cancelarGoogle() {
+  if (!sessionStorage.getItem("ql-mapa")) return false
+  sessionStorage.removeItem("ql-mapa")
+  limpiarVerificadores()
+  return true
 }
 
 export function recibirGoogle() {
@@ -48,8 +54,8 @@ export function recibirGoogle() {
   const datos = retorno(location.search, location.hash)
   if (datos === null) return Promise.resolve(true)
   const mostrarMapa = sessionStorage.getItem("ql-mapa") === "1"
-  recordarMapa(false)
-  window.history.replaceState(null, "", "/")
+  sessionStorage.removeItem("ql-mapa")
+  window.history.replaceState(window.history.state, "", "/")
   if (!datos || process.env.NEXT_PUBLIC_GOOGLE_AUTH !== "1") {
     limpiarVerificadores()
     return Promise.resolve(false)

@@ -1,7 +1,9 @@
+import { useRetorno, type Retorno } from "./retorno-registro"
 import { PulsoDia } from "./pulso-dia"
-import { fechaCDMX } from "../lib/pulso"
+import { fechaCDMX, pulso } from "../lib/pulso"
+import { fechaCobertura } from "./fecha-cobertura"
 import { Atajos } from "./consultas"
-import { CalendarClock, ChevronDown, FileCheck2, Users } from "lucide-react"
+import { ArrowUpRight, ChevronDown } from "lucide-react"
 import { useState } from "react"
 import { Tabla, dia } from "./tabla-excel"
 import estilos from "./general.module.css"
@@ -37,7 +39,7 @@ function Desglose({ periodo, recibos }: { periodo: ReturnType<typeof quincena>, 
   const id = "detalle-" + periodo.id
   return <div className={estilos.quincena}>
     <button type="button" aria-expanded={abierto} aria-controls={id} onClick={() => mostrar(!abierto)}>
-      <span>{periodo.etiqueta}<small>{periodo.proyeccion ? "Proyección" : "Simulación"}</small></span>
+      <span>{periodo.etiqueta}<small>{periodo.proyeccion ? "Proyección" : "Simulación"} · {recibos.length} {recibos.length === 1 ? "recibo" : "recibos"}</small></span>
       <strong>{sumar(recibos,"neto")}</strong>
       <ChevronDown size={17} aria-hidden/>
     </button>
@@ -67,16 +69,15 @@ function Quincenas({ datos }: { datos: Panel }) {
   const visibles = periodos.filter(p => p.mes === actual.id)
   const delMes = recibos.filter(r => visibles.some(p => p.id === r.periodo_id))
   return (
-    <section className="tarjeta">
-      <div className="titulo mb-3">
-        <h2>{rh ? "Nómina" : "Mis recibos"} de {actual.nombre} · MXN
-          {rh && delMes.length > 0 && <> · Neto{visibles.some(p => p.proyeccion) && " con proyección"} {sumar(delMes,"neto")}</>}
-        </h2>
+    <section className="tarjeta pagos-mes">
+      <div className="titulo">
+        <h2>{rh ? "Nómina" : "Mis recibos"} · MXN</h2>
         <select id="mes-nomina" aria-label="Mes de nómina" value={actual.id} onChange={e => elegir(e.target.value)}>
           {meses.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}
         </select>
       </div>
-      {visibles.length ? <div className="quincenas grid gap-3 md:grid-cols-2" aria-live="polite">
+      {rh && delMes.length > 0 && <p className="total-mes">Neto{visibles.some(p => p.proyeccion) && " con proyección"} <strong>{sumar(delMes,"neto")}</strong></p>}
+      {visibles.length ? <div className="quincenas grid gap-2" aria-live="polite">
         {visibles.map(p => <Desglose key={p.id} periodo={p} recibos={delMes.filter(r=>r.periodo_id===p.id)}/>)}
       </div> : <p role="status" data-state="empty">Sin datos de nómina para {actual.nombre}.</p>}
       {visibles.some(p => p.proyeccion) && <p className="nota">Q24 es una proyección. El neto excluye los vales y no acredita el pago.</p>}
@@ -84,21 +85,30 @@ function Quincenas({ datos }: { datos: Panel }) {
   )
 }
 
-function enlaceInterno(e: React.MouseEvent<HTMLAnchorElement>) {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
-  e.preventDefault()
-  window.history.pushState(null, "", e.currentTarget.href)
-  window.scrollTo(0,0)
+export type MemoriaGeneral = Retorno<{ equipo: string, fecha: string }>
+
+function useCobertura(datos: Panel, inicial: string | undefined, memoria: MemoriaGeneral) {
+  const { anterior, recordar } = useRetorno(memoria, true, "area-cobertura", datos.perfil)
+  const [equipo, elegir] = useState(anterior?.equipo ?? inicial ?? "Sector C")
+  const [fechaElegida, seleccionar] = useState(anterior?.fecha ?? "")
+  const areas = Array.from(new Set(datos.saldos.map(p=>p.area))).sort()
+  const fechas = Array.from(new Set(datos.cobertura.map(c=>c.fecha)))
+  const seleccion = areas.includes(equipo) ? equipo : areas[0]
+  const calendario = fechaCobertura(fechas, fechaElegida, datos.festivos)
+  function navegar(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+    e.preventDefault()
+    recordar({ equipo: seleccion, fecha: calendario.fecha }, e.currentTarget.id)
+    window.history.pushState(null, "", e.currentTarget.href)
+    window.scrollTo(0,0)
+  }
+  return { areas, seleccion, elegir, seleccionar, calendario, navegar }
 }
 
-function CoberturaArea({ datos }: { datos: Panel }) {
+function CoberturaArea({ datos, filtros }: { datos: Panel, filtros: ReturnType<typeof useCobertura> }) {
   const { cobertura, solicitudes, certificados } = datos
-  const [equipo, elegir] = useState("Sector C")
-  const [fechaElegida, seleccionar] = useState("")
-  const areas = Array.from(new Set(datos.saldos.map(p=>p.area))).sort()
-  const fechas = Array.from(new Set(cobertura.map(c=>c.fecha)))
-  const seleccion = areas.includes(equipo) ? equipo : areas[0]
-  const fechaActiva = fechas.includes(fechaElegida) ? fechaElegida : fechaCDMX()
+  const { areas, seleccion, elegir, seleccionar, calendario, navegar } = filtros
+  const { fecha: fechaActiva, hoy, descanso, opciones } = calendario
   const filas = cobertura.filter(c=>c.area===seleccion && c.fecha===fechaActiva)
   const c = filas[0]
   const pendientes = solicitudes.filter(s=>s.area===seleccion && s.estado==="Pendiente")
@@ -106,7 +116,7 @@ function CoberturaArea({ datos }: { datos: Panel }) {
   const alertas = certificados.filter(a=>a.area===seleccion && a.restan<=30).length
   const consistente = filas.length===1 && c.plantilla === datos.saldos.filter(p=>p.area===seleccion).length &&
     c.plantilla===c.presentes+c.ausentes && c.margen===c.presentes-c.minimo
-  return <section className="tarjeta">
+  return <section className="tarjeta cobertura-area">
     <div className="titulo">
       <h2>Cobertura por área</h2>
       <div className={estilos.filtros}>
@@ -115,16 +125,20 @@ function CoberturaArea({ datos }: { datos: Panel }) {
             {areas.map(a=><option key={a} value={a}>{area(a)}</option>)}
           </select>
         </label>
-        <label>Fecha hábil
-          <select id="fecha-cobertura" value={fechaActiva ?? ""} disabled={!fechas.length} onChange={e=>seleccionar(e.target.value)}>
-            {!fechas.includes(fechaActiva) && <option value={fechaActiva}>Hoy · sin cobertura</option>}
-            {fechas.map(d=><option key={d} value={d}>{dia(d)}</option>)}
+        <label>Fecha
+          <select id="fecha-cobertura" value={fechaActiva} disabled={!opciones.length} onChange={e=>seleccionar(e.target.value)}>
+            <option value={hoy}>Hoy · {dia(hoy)}</option>
+            {opciones.map(({ dia: d, festivo }) => <option key={d} value={d}>{dia(d)}{festivo && " · Festivo"}</option>)}
           </select>
         </label>
+        {fechaActiva !== hoy && <button type="button" onClick={() => {
+          seleccionar("")
+          document.getElementById("fecha-cobertura")?.focus()
+        }}>Hoy</button>}
       </div>
     </div>
     <div id="resumen-cobertura" aria-live="polite">
-      {consistente ? <>
+      {descanso ? <p className="nota">{descanso}</p> : consistente ? <>
         <dl className={estilos.metricas}>
           {Object.entries({
             Plantilla:c.plantilla, Ausentes:c.ausentes, Presentes:c.presentes, Mínimo:c.minimo, Margen:c.margen,
@@ -132,7 +146,7 @@ function CoberturaArea({ datos }: { datos: Panel }) {
           }).map(([nombre,n])=><div key={nombre}><dt>{nombre}</dt><dd>{n}</dd></div>)}
         </dl>
         <p className={c.margen<=0 ? "riesgo" : "bien"}>
-          {c.margen<=0 ? "Sin margen para otra ausencia en esta fecha." : "Hay margen en esta fecha. Verifica el intervalo completo de la solicitud."}
+          {c.margen<=0 ? `Sin margen para otra ausencia en ${area(seleccion)} el ${dia(fechaActiva)}.` : `Margen en ${area(seleccion)} el ${dia(fechaActiva)}. Verifica todo el intervalo antes de aprobar.`}
         </p>
       </> : <p role="alert">Cobertura sin confirmar. Revisa el área y el día antes de decidir.</p>}
     </div>
@@ -140,7 +154,7 @@ function CoberturaArea({ datos }: { datos: Panel }) {
       <div className="titulo">
         <h3>Pendientes de {area(seleccion)} · Todas las fechas</h3>
         {pendientes.length>0 && <a href={"?vista=personal&seccion=solicitudes&area="+encodeURIComponent(seleccion)}
-          onClick={enlaceInterno}>Revisar solicitudes</a>}
+          id="revisar-area" onClick={navegar}>Revisar solicitudes</a>}
       </div>
       <Tabla titulo="Folios pendientes del área" columnas={["Folio","Persona","Inicio","Fin","Días","Saldo previo","Validación"]}
         filas={pendientes.map(p=>[p.sol_id,p.emp_id+" · "+p.alias,dia(p.inicio),dia(p.fin),p.dias,
@@ -151,7 +165,12 @@ function CoberturaArea({ datos }: { datos: Panel }) {
   </section>
 }
 
-export function General({ datos }: { datos: Panel }) {
+function coberturaPrioritaria(datos: Panel, fecha: string, riesgos: string[]) {
+  const corte = datos.cobertura.filter(c => c.fecha === fecha)
+  return corte.find(c => c.margen < 0)?.area ?? riesgos[0] ?? corte.find(c => c.margen === 0)?.area
+}
+
+export function General({ datos, memoria }: { datos: Panel, memoria: MemoriaGeneral }) {
   const { perfil, saldos, solicitudes, certificados } = datos
   const areas = new Set(saldos.map(s => s.area)).size
   const pendientes = solicitudes.filter(s => s.estado === "Pendiente").length
@@ -159,34 +178,35 @@ export function General({ datos }: { datos: Panel }) {
   const alertas = certificados.filter(c => c.restan <= 30)
   const vencidas = alertas.filter(c => c.restan < 0).length
   const global = perfil.rol === "rh"
+  const fechaHoy = fechaCDMX()
+  const hoy = pulso(datos, fechaHoy)
+  const atencion = hoy.presentes === null ? undefined :
+    coberturaPrioritaria(datos, fechaHoy, hoy.areasRiesgo)
+  const filtros = useCobertura(datos, atencion, memoria)
   const indicadores = [
-    { nombre: "Personal", valor: saldos.length, detalle: global ? areas + " áreas" : area(perfil.area), icono: Users, ruta: "?vista=personal&seccion=directorio" },
-    { nombre: "Solicitudes pendientes", valor: pendientes, detalle: "Vacaciones por resolver", icono: CalendarClock, ruta: "?vista=personal&seccion=solicitudes" },
-    { nombre: "Alertas DC-3", valor: alertas.length, detalle: vencidas+" vencidas · "+(alertas.length-vencidas)+" por vencer", icono: FileCheck2 },
+    { nombre: "Personal", valor: saldos.length, detalle: global ? areas + " áreas" : area(perfil.area), ruta: "?vista=personal&seccion=directorio" },
+    { nombre: "Pendientes", valor: pendientes, detalle: perfil.rol === "empleado" ? "Vacaciones" : hoy.revisables + " por revisar", ruta: "?vista=personal&seccion=solicitudes" },
+    { nombre: "Alertas DC-3", valor: alertas.length, detalle: hoy.sinVigencia ? "Sin confirmar" : `${vencidas} vencidas · ${alertas.length-vencidas} por vencer` },
   ]
   const movimientos = [...solicitudes].sort((a, b) => b.actualizado.localeCompare(a.actualizado))
 
   return (
-    <div className="general">
+    <div className="general registro-general">
       <h1 className="sr-only">Vista general</h1>
-      <PulsoDia datos={datos}/>
-      <div className="indicadores grid gap-4 md:grid-cols-3" data-zone="indicadores">
-        {indicadores.map(({ nombre, valor, detalle, icono: Icono, ruta }) => (
-          <section className="tarjeta" key={nombre}>
-            <div>
-              <h2>{nombre}</h2>
-              <strong>{valor}</strong>
-              <p>{detalle}</p>
-            </div>
-            {!global ? <div className="simbolo"><Icono size={23} aria-hidden /></div>
-              : ruta ? <a className="simbolo" aria-label={"Abrir "+nombre} href={ruta} onClick={enlaceInterno}><Icono size={23} aria-hidden/></a>
-              : <button type="button" className="simbolo" aria-expanded={verAlertas} aria-controls="alertas-formacion"
-                  aria-label="Ver alertas de formación" onClick={()=>cambiarAlertas(!verAlertas)}><Icono size={23} aria-hidden/></button>}
-
-          </section>
-        ))}
+      <PulsoDia datos={datos} resumen={hoy}/>
+      <div className="cifras grid grid-cols-3" data-zone="indicadores">
+        {indicadores.map(({ nombre, valor, detalle, ruta }) => {
+          const contenido = <><strong>{valor}</strong><span>{nombre}<small>{detalle}</small></span></>
+          if (!global) return <div key={nombre}>{contenido}</div>
+          return ruta ? <a key={nombre} href={ruta} id={`indicador-${nombre}`}
+            onClick={filtros.navegar}><span className="sr-only">Abrir </span>{contenido}<ArrowUpRight size={16} aria-hidden /></a>
+            : <button key={nombre} type="button" aria-expanded={verAlertas} aria-controls="alertas-formacion"
+                onClick={()=>cambiarAlertas(!verAlertas)}
+                onKeyDown={e=>{if (e.key === "Escape") cambiarAlertas(false)}}>
+                <span className="sr-only">Ver alertas de formación: </span>{contenido}<ChevronDown size={16} aria-hidden />
+              </button>
+        })}
       </div>
-
 
       {global && <section className="tarjeta" id="alertas-formacion" hidden={!verAlertas}>
         <h2>Formación · {certificados.length} constancias · {certificados.reduce((n,c)=>n+c.horas,0)} horas</h2>
@@ -196,30 +216,34 @@ export function General({ datos }: { datos: Panel }) {
           vacio="Sin constancias vencidas ni próximas a vencer en 30 días."/>
       </section>}
 
-      <Atajos rh={global}/>
-
-      <Quincenas datos={datos}/>
-      {global && <CoberturaArea datos={datos}/>}
-
-      <section className="tarjeta">
-        <h2>Historial de vacaciones · {movimientos.length}</h2>
-        {movimientos.length ? (
-          <div className="tabla" role="region" aria-label="Historial de vacaciones" tabIndex={0}>
-            <table>
-              <thead><tr><th>Persona</th><th>Área</th><th>Periodo</th><th className="numero">Días</th><th>Estado</th></tr></thead>
-              <tbody>
-                {movimientos.map(s => <tr key={s.sol_id}>
-                  <td>{s.alias} · {s.emp_id}</td>
-                  <td>{area(s.area)}</td>
-                  <td>{fecha(s.inicio)} {s.inicio.slice(0,4)} – {fecha(s.fin)} {s.fin.slice(0,4)}</td>
-                  <td className="numero">{dias(s.dias)}</td>
-                  <td><span className={"etiqueta " + (s.estado === "Aprobada" ? "verde" : s.estado === "Pendiente" ? "ambar" : "gris")}>{s.estado}</span></td>
-                </tr>)}
-              </tbody>
-            </table>
-          </div>
-        ) : <p data-state="empty">No hay solicitudes. Abre Operación para solicitar vacaciones.</p>}
-      </section>
+      <div className="paneles grid items-start gap-3">
+        <section className="tarjeta historial">
+          <h2>Historial de vacaciones · {movimientos.length}</h2>
+          {movimientos.length ? (
+            <div className="tabla" role="region" aria-label="Historial de vacaciones" tabIndex={0}>
+              <table>
+                <thead><tr><th>Persona</th><th className="hist-area">Área</th><th className="hist-periodo">Periodo</th><th className="numero">Días</th><th>Estado</th></tr></thead>
+                <tbody>
+                  {movimientos.map(s => <tr key={s.sol_id}>
+                    <td><strong>{s.alias}</strong> <span className="clave">{s.emp_id}</span>
+                      <small className="hist-complemento">{area(s.area)}</small>
+                      <small className="hist-fechas">{dia(s.inicio)} – {dia(s.fin)}</small></td>
+                    <td className="hist-area">{area(s.area)}</td>
+                    <td className="hist-periodo">{fecha(s.inicio)} {s.inicio.slice(0,4)} – {fecha(s.fin)} {s.fin.slice(0,4)}</td>
+                    <td className="numero">{dias(s.dias)}</td>
+                    <td><span className={"etiqueta " + (s.estado === "Aprobada" ? "verde" : s.estado === "Pendiente" ? "ambar" : "rojo")}>{s.estado}</span></td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+          ) : <p data-state="empty">No hay solicitudes. Abre Operación para solicitar vacaciones.</p>}
+        </section>
+        <div className="apoyo grid gap-3">
+          {global && <CoberturaArea datos={datos} filtros={filtros}/>}
+          <Quincenas datos={datos}/>
+          <Atajos rh={global}/>
+        </div>
+      </div>
     </div>
   )
 }

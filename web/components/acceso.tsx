@@ -2,7 +2,7 @@
 
 import { ChevronDown, Eye, EyeOff, LockKeyhole, LogOut, Mail } from "lucide-react"
 import { useEffect, useState, type FormEvent } from "react"
-import { getSupabase, recibirGoogle, recordarMapa } from "../lib/supabase"
+import { getSupabase, recibirGoogle, iniciarGoogle, cancelarGoogle } from "../lib/supabase"
 import { Apariencia } from "./apariencia"
 import { Espacio } from "./espacio"
 
@@ -26,11 +26,15 @@ function Ingreso({ fallo }: { fallo: boolean }) {
   const conGoogle = process.env.NEXT_PUBLIC_GOOGLE_AUTH === "1"
   const [conClave, mostrarClave] = useState(!conGoogle)
 
+  const [interrumpido, avisar] = useState(false)
   useEffect(() => {
-    // Al volver desde el selector de Google, el navegador puede restaurar el formulario ocupado.
-    function volver(e: PageTransitionEvent) {
-      if (e.persisted) cambiarOcupado(false)
+    // Atrás puede restaurar la pestaña desde caché o volver a montar el formulario.
+    function volver() {
+      if (!cancelarGoogle()) return
+      cambiarOcupado(false)
+      avisar(true)
     }
+    volver()
     window.addEventListener("pageshow", volver)
     return () => window.removeEventListener("pageshow", volver)
   }, [])
@@ -40,7 +44,8 @@ function Ingreso({ fallo }: { fallo: boolean }) {
     cambiarOcupado(true)
     cambiarError(false)
     try {
-      recordarMapa(window.location.search === "?vista=control&seccion=libro")
+      avisar(false)
+      iniciarGoogle(window.location.search === "?vista=control&seccion=libro")
       const { error } = await getSupabase().auth.signInWithOAuth({
         provider: "google", options: {
           redirectTo: window.location.origin + "/",
@@ -52,6 +57,7 @@ function Ingreso({ fallo }: { fallo: boolean }) {
     } catch {
       // Mensaje uniforme para no revelar el estado de una cuenta.
     }
+    cancelarGoogle()
     cambiarError(true)
     cambiarOcupado(false)
   }
@@ -82,7 +88,7 @@ function Ingreso({ fallo }: { fallo: boolean }) {
         <form method="post" onSubmit={entrar}>
           <div>
             <Marca />
-            <h1>Portal de personal</h1>
+            <h1>Portal de personal · Datos simulados</h1>
           </div>
           {conGoogle && (
             <>
@@ -91,6 +97,7 @@ function Ingreso({ fallo }: { fallo: boolean }) {
               </button>
               <button id="alternar-clave" type="button" aria-expanded={conClave}
                 aria-controls="acceso-clave" disabled={ocupado} onClick={() => {
+                  avisar(false)
                   mostrarClave(!conClave)
                   mostrar(false)
                   cambiarError(false)
@@ -99,6 +106,7 @@ function Ingreso({ fallo }: { fallo: boolean }) {
               </button>
             </>
           )}
+          {interrumpido && <p role="status">No se completó el acceso con Google. Vuelve a intentarlo o usa tu contraseña.</p>}
           {error && <p role="alert" data-state="error">
             No se pudo iniciar sesión. Comprueba tu cuenta y la conexión.
           </p>}

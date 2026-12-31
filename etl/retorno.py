@@ -25,6 +25,14 @@ def day(value):
     return result
 
 
+def neutral_roster(roster):
+    """Number whole areas by their least employee key, never by the incoming order."""
+    labels = {}
+    for key in sorted(roster):
+        labels.setdefault(roster[key][0], f"Grupo {len(labels) + 1:02d}")
+    return {k: (labels[area], earned) for k, (area, earned) in roster.items()}
+
+
 def validate(data, origin, approved_roster):
     require(
         data["mode"] == "on" and data["origin"] == origin and data["gate"] == "GATE OK",
@@ -37,14 +45,14 @@ def validate(data, origin, approved_roster):
         "Missing events or changed closing contract",
     )
     staff = index(data["people"], "key")
+    incoming = {k: (p["area"], p["earned"]) for k, p in staff.items()}
     require(
         bool(approved_roster)
-        and staff.keys() == approved_roster.keys()
+        and (incoming == approved_roster or incoming == neutral_roster(approved_roster))
         and all(
             isinstance(k, str)
             and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", k)
-            and (p["area"], p["earned"]) == approved_roster[k]
-            for k, p in staff.items()
+            for k in staff
         ),
         "Unexpected roster, area or entitlement",
     )
@@ -132,6 +140,19 @@ def validate(data, origin, approved_roster):
         "days": sum(used.values()),
         "available": sum(p["balance"] for p in staff.values()),
     }
+
+
+def project(data, origin, approved_roster, target):
+    """Compare both rosters to the pin before projecting SQL into Excel's vocabulary."""
+    summary = validate(data, origin, approved_roster)
+    require(
+        target == approved_roster or target == neutral_roster(approved_roster),
+        "Unexpected workbook roster",
+    )
+    projected = dict(data)
+    for section in ("people", "requests"):
+        projected[section] = [dict(r, area=target[r["key"]][0]) for r in data[section]]
+    return summary, projected
 
 
 def check_changes(before, after):

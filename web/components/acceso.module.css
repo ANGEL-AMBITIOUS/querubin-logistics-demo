@@ -1,0 +1,281 @@
+/* Acceso aprobado el 28 dic 2026: marca Carga 03, selector Horizonte 04 y opción A.
+   Vive fuera de globals.css para que nada de esto alcance al tablero. */
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("../app/brand/ibm-plex-sans-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+/* Material oficial para el acceso de Google, servido desde el mismo dominio. */
+@font-face {
+  font-family: "Google Sans";
+  src: url("../app/brand/google-sans-latin.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+.acceso {
+  --plex: "IBM Plex Sans", "Inter Variable", sans-serif;
+  --campo: #fff;
+  --contorno: #858d96;
+  --tinta: #1d242b;
+  --suave: #495561;
+  --etiqueta: #323a42;
+  --foco: #bc510a;
+  --solido: #1d242b;
+  --solido-encima: #303940;
+  --sobre-solido: #fff;
+  display: grid;
+  grid-template-columns: minmax(0, 384px);
+  place-content: center;
+  min-height: 100svh;
+  padding: 24px 16px;
+  background: var(--ground);
+}
+[data-theme=dark] .acceso {
+  --campo: #13171a;
+  --contorno: #737e89;
+  --tinta: #f0f2f4;
+  --suave: #bdc5cd;
+  --etiqueta: #dae1e6;
+  --foco: #ff9656;
+  --solido: #f2f2ef;
+  --solido-encima: #dce1e5;
+  --sobre-solido: #191f24;
+}
+
+.tarjeta {
+  padding: 0 24px 19px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow: 0 5px 20px -13px rgb(22 26 31 / 22%);
+}
+.tarjeta form { display: grid; gap: 12px; padding-top: 18px; }
+.cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 19px 0 17px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* La marca se encoge entera en teléfonos angostos; el selector conserva sus 44 px. */
+.identidad { flex: 0 1 128.5px; min-width: 0; color: var(--ink); pointer-events: none; }
+.identidad text { font: 600 17.6px var(--plex); letter-spacing: -.25px; fill: currentColor; }
+.identidad text + text { font-size: 10.4px; letter-spacing: 1.64px; fill: var(--muted); }
+
+.horizonte {
+  --riel: #f2f4f6;
+  --ficha: #fff;
+  --borde-ficha: rgb(33 47 58 / 11%);
+  --sombra-ficha: 0 1px 3px #1720281f, 0 2px 7px #141d250f;
+  --acento: #fa691b;
+  --automatico: #a54308;
+  --division: #d8dfe3;
+  --ayuda: #20272e;
+  --sobre-ayuda: white;
+  display: grid;
+  grid-template-columns: repeat(3, 46px);
+  place-content: center;
+  flex: none;
+  width: 142px;
+  height: 44px;
+  border: 1px solid #d8dcdf;
+  border-radius: 9px;
+  background: var(--riel);
+  color: #5b6570;
+  font: 500 14px/1 var(--plex);
+}
+[data-theme=dark] .horizonte {
+  --riel: #15191e;
+  --ficha: #343b43;
+  --borde-ficha: rgb(255 255 255 / 12%);
+  --sombra-ficha: 0 2px 4px rgb(0 0 0 / 22%);
+  --acento: #ff8138;
+  --automatico: #ffc294;
+  --division: #333c44;
+  --ayuda: #edf1f4;
+  --sobre-ayuda: #1c242c;
+  border-color: #414952;
+  color: #b4bec8;
+}
+.segmento {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  cursor: pointer;
+}
+.segmento input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.segmento input:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
+.ficha {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  width: 43px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.segmento input:checked + .ficha {
+  background: var(--ficha);
+  box-shadow: var(--sombra-ficha);
+  border-color: var(--borde-ficha);
+  padding-bottom: 2px;
+  clip-path: inset(-4px -1.5px);
+}
+.segmento input[value=system]:checked + .ficha { color: var(--automatico); }
+.segmento input[value=light]:checked + .ficha { color: #cd5906; --sol: url(#horizonte-sol); }
+.segmento input[value=dark]:checked + .ficha { color: #95d7f3; --luna: #38546b; --estrella: #baebff; }
+.segmento:has(:checked)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  bottom: 7px;
+  width: 13px;
+  height: 2px;
+  border-radius: 5px;
+  background: var(--acento);
+}
+.segmento:not(:has(:checked)) + .segmento:not(:has(:checked))::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 17px;
+  background: var(--division);
+}
+.ayuda {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  display: grid;
+  place-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font: 500 12px/1 var(--plex);
+  background: var(--ayuda);
+  color: var(--sobre-ayuda);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 12%);
+}
+.ayuda::before { content: ""; position: absolute; inset: 100% 0 -10px; }
+.ayuda::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+/* Touch: three 44 px targets + two 8 px gaps. Use 3 px of empty space on each side of the 142 px rail. */
+@media (pointer: coarse) {
+  .segmento { pointer-events: none; }
+  .segmento input { width: 44px; left: 1px; pointer-events: auto; }
+  .segmento input[value=system] { left: -5px; }
+  .segmento input[value=dark] { left: 7px; }
+}
+@media (forced-colors: active) {
+  .segmento input:checked + .ficha { border: 2px solid Highlight; }
+}
+
+.google {
+  justify-self: center;
+  width: min(100%, 252px);
+  height: 44px;
+  padding: 0 16px;
+  gap: 10px;
+  border: 1px solid #747775;
+  border-radius: 24px;
+  font: 500 14px/20px "Google Sans", system-ui, sans-serif;
+  box-shadow: 0 2px 4px #17191c0d;
+}
+.google, .google:disabled { color: #1f1f1f; background: #fff; }
+.google::before {
+  content: "";
+  flex: 0 0 20px;
+  height: 20px;
+  background: url("../app/brand/google.svg") center / contain no-repeat;
+}
+.alternar { min-height: 44px; margin-top: -4px; font-weight: 500; }
+.alternar, .alternar:disabled { background: transparent; color: var(--muted); }
+.alternar[aria-expanded=true] svg { transform: rotate(180deg); }
+/* En espera la tarjeta se atenúa entera, sin bloques grises. */
+.tarjeta form button:disabled { opacity: .62; cursor: wait; }
+.aviso { padding: 8px 12px; border-radius: 8px; background: var(--low); }
+.aviso[role=alert] { background: var(--bad-bg); }
+
+.clave { display: grid; gap: 16px; }
+.clave label { display: block; color: var(--etiqueta); font: 500 14px/21px var(--plex); }
+.campo {
+  display: flex;
+  gap: 8px;
+  height: 46px;
+  margin-top: 6px;
+  border: 1px solid var(--contorno);
+  border-radius: 9px;
+  background: var(--campo);
+}
+.campo:has(input:focus) { border-color: transparent; outline: 2px solid var(--foco); outline-offset: -2px; }
+.campo input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 13px;
+  border: 0;
+  background: transparent;
+  color: var(--tinta);
+  font: 400 16px/24px var(--plex);
+  caret-color: var(--foco);
+}
+.campo input:not(:last-child) { padding-right: 0; }
+.campo input:focus-visible { outline: none; }
+/* Los datos guardados conservan el color del campo, sin partirlo antes del ojo. */
+.campo input:autofill { box-shadow: 0 0 0 99px var(--campo) inset; -webkit-text-fill-color: var(--tinta); }
+.campo input::-ms-reveal { display: none; }
+.ojo { width: 44px; height: 44px; padding: 0; background: transparent; color: var(--suave); }
+.ojo:focus-visible { outline: 2px solid var(--foco); outline-offset: -3px; }
+
+.ingresar, .ingresar:disabled {
+  height: 44px;
+  border-radius: 9px;
+  background: var(--solido);
+  color: var(--sobre-solido);
+  font: 600 15px/20px var(--plex);
+}
+.ingresar:focus-visible { outline: 2px solid var(--foco); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .ingresar { border: 1px solid; }
+}
+
+/* El hover global pinta los botones de naranja y al tocar se queda pegado. Aquí solo existe con puntero. */
+.google:enabled:hover { background: #fff; }
+.alternar:enabled:hover, .ojo:enabled:hover { background: transparent; }
+.ingresar:enabled:hover { background: var(--solido); }
+@media (hover: hover) {
+  .google:enabled:hover { background: #f8faff; box-shadow: 0 2px 6px #17191c26; }
+  .alternar:enabled:hover { color: var(--ink); }
+  .campo:hover { border-color: var(--suave); }
+  .ojo:enabled:hover { background: color-mix(in srgb, var(--tinta) 6%, transparent); color: var(--tinta); }
+  .ingresar:enabled:hover { background: var(--solido-encima); }
+}
+
+@media (max-width: 380px) {
+  .tarjeta { padding-inline: 17px; }
+}

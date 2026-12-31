@@ -23,10 +23,16 @@ test('employee scope requires their own receipt and rejects extra or duplicate r
   assert.equal(checkScope('A', all, { ...own, receipts: [{ emp_id: 'A', periodo_id: 2 }] }), false);
 });
 
-test('supervisors see area requests but not coworkers’ receipts or other areas', () => {
-  assert.equal(checkScope('B', all, team), true);
-  assert.equal(checkScope('B', all, { ...team, receipts: [receipts[0]] }), false);
-  assert.equal(checkScope('B', all, { ...team, requests }), false);
+test('a legacy supervisor sees only their own staff row, receipts and requests', () => {
+  const ownSupervisor = {
+    staff: [staff[1]],
+    receipts: receipts.filter(row => row.emp_id === 'B'),
+    requests: requests.filter(row => row.emp_id === 'B'),
+  };
+  assert.equal(checkScope('B', all, ownSupervisor), true);
+  assert.equal(checkScope('B', all, team), false);
+  assert.equal(checkScope('B', all, { ...ownSupervisor, receipts: [receipts[0]] }), false);
+  assert.equal(checkScope('B', all, { ...ownSupervisor, requests }), false);
   assert.equal(checkScope('C', all, team), false);
 });
 

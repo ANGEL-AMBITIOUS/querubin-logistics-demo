@@ -1,4 +1,49 @@
+import type { Perfil, Solicitud } from "./panel"
+
 export type CalendarioVacaciones = { desde: string, hasta: string, festivos: string[] }
+
+// Solo RH decide y nunca resuelve su propia solicitud.
+export function puedeResolver(perfil: Perfil, fila: Solicitud) {
+  return perfil.rol === "rh" && fila.estado === "Pendiente" && fila.emp_id !== perfil.emp_id
+}
+
+// Qué sigue con una solicitud pendiente, visto por quien consulta la lista.
+export function seguimiento(perfil: Perfil, fila: Solicitud) {
+  if (fila.estado !== "Pendiente") return null
+  if (!puedeResolver(perfil, fila)) return "En revisión"
+  return fila.validacion === "Viable" ? "Por resolver" : "No aprobable"
+}
+
+const noAprobable = new Map([
+  ["Antigüedad", "Aún no se cumple el primer año de antigüedad."],
+  ["Sin saldo", "El saldo disponible no alcanza para esas fechas."],
+  ["Solapada", "Las fechas coinciden con otra solicitud aprobada o pendiente."],
+  ["Cobertura", "Aprobarla dejaría al grupo sin la cobertura mínima."],
+  ["Revisar fechas", "Las fechas quedan fuera del periodo disponible."],
+  ["Cambió el calendario", "Cambió el calendario y los días hábiles ya no coinciden."],
+])
+
+// El diagnóstico lo calcula el servidor; aquí solo se explica por qué no se puede aprobar.
+export function explicarValidacion(validacion: string) {
+  if (validacion === "Viable") return null
+  return noAprobable.get(validacion) ?? "La validación del servidor no permite aprobarla."
+}
+
+// Fecha civil de la operación (Ciudad de México), sin depender de la zona del navegador.
+export function hoyCivil(ahora = new Date(), zona = "America/Mexico_City") {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zona, year: "numeric", month: "2-digit", day: "2-digit" }).format(ahora)
+}
+
+export function avancePeriodo(inicio: string, fin: string, hoy: string) {
+  if (fin < hoy) return "terminado" as const
+  if (inicio < hoy) return "iniciado" as const
+  return null
+}
+
+export const estados = { Pendiente: "Pendientes", Aprobada: "Aprobadas", Rechazada: "Rechazadas", Todas: "Todas" } as const
+export type Estado = keyof typeof estados
+
+export const porEstado = (filas: Solicitud[], estado: Estado) => estado === "Todas" ? filas : filas.filter(s => s.estado === estado)
 
 export function fechaCivil(dia: unknown): dia is string {
   return typeof dia === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dia) && !dia.startsWith("0000") &&
@@ -42,12 +87,24 @@ const rechazos = new Map([
   ["Sin días hábiles", sinHabiles],
   ["Sin saldo", "El saldo disponible no alcanza para esas fechas."],
   ["Solapada", "Las fechas coinciden con otra solicitud aprobada o pendiente."],
-  ["Cobertura", "El área quedaría sin cobertura. Elige otras fechas."],
+  ["Cobertura", "Esas fechas quedarían sin la cobertura mínima. Elige otras fechas."],
   ["El folio ya tiene resolución", "Otro responsable ya resolvió la solicitud."],
 ])
 
+const etiquetas = ["QL_VAC_DAYS_CHANGED", "QL_VAC_RANGE", "QL_VAC_NO_WORKDAYS"]
+
+// El texto de un error de base puede nombrar tablas o restricciones: solo salen los rechazos conocidos.
+export function errorPublico(error: { code?: string, details?: string | null, message?: string } | null) {
+  const { code = "", details, message = "" } = error ?? {}
+  return {
+    code: /^\w{5,8}$/.test(code) ? code : "",
+    details: details && etiquetas.includes(details) ? details : null,
+    message: rechazos.has(message) ? message : "",
+  }
+}
+
 export function mensajeVacaciones(error: { code: string, details?: string | null, message: string }, periodo?: { inicio: string, fin: string }) {
-  if (error.code === "42501") return "Tu perfil no tiene permiso para esta operación."
+  if (error.code === "42501") return "Tu perfil no tiene permiso para realizar este cambio."
   if (error.code !== "23514") return null
   if (error.details === "QL_VAC_DAYS_CHANGED") {
     return "Cambió el calendario. La solicitud queda pendiente, sin descontar días. Recházala con motivo para que se vuelva a solicitar."
@@ -58,5 +115,7 @@ export function mensajeVacaciones(error: { code: string, details?: string | null
     if (periodo && periodo.inicio === periodo.fin && fechaCivil(periodo.inicio) && new Date(periodo.inicio).getUTCDay() % 6) return festivoUnico
     return sinHabiles
   }
+  // Al resolver no hay fechas que elegir: quien decide solo puede rechazar con motivo.
+  if (!periodo && error.message === "Cobertura") return "Aprobarla dejaría esas fechas sin la cobertura mínima. Recházala con motivo."
   return rechazos.get(error.message) ?? "No se autorizó el cambio. Revisa los datos."
 }

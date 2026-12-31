@@ -10,8 +10,7 @@ export function checkScope(id, reference, visible) {
   const actor = reference.staff.find(row => row.emp_id === id);
   if (!actor || !['empleado', 'supervisor', 'rh'].includes(actor.rol)) return false;
   const hr = actor.rol === 'rh';
-  const staff = reference.staff.filter(row => hr || row.emp_id === id ||
-    (actor.rol === 'supervisor' && row.area === actor.area));
+  const staff = reference.staff.filter(row => hr || row.emp_id === id);
   const receipts = reference.receipts.filter(row => hr || row.emp_id === id);
   const requests = reference.requests.filter(row => staff.some(p => p.emp_id === row.emp_id));
   return receipts.some(row => row.emp_id === id) &&

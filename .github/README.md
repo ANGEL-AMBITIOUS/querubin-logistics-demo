@@ -1,81 +1,163 @@
-# Querubín Logistics · demostración aislada
+# Querubín Logistics · demostración aislada de Vacaciones y Nómina
 
-**¿Qué impide que una aprobación repetida descuente dos veces las vacaciones?** Esta demo muestra cómo comprobarlo desde la interfaz hasta PostgreSQL. Usa diez perfiles simulados. No contiene el libro de trabajo, sesiones, clientes ni nómina real. [Verificación de la rama principal](https://github.com/ANGEL-AMBITIOUS/querubin-logistics-demo/actions/workflows/ci.yml).
+**Datos simulados.** Portal de Vacaciones y Nómina: cada persona consulta su recibo y solicita vacaciones; RH comprueba saldo y cobertura antes de decidir. Los importes son simulados y la segunda quincena es una proyección.
 
-## Problema y resultado que se busca
+## Cómo explicarlo en tres minutos
 
-Un total puede cuadrar aunque el recibo esté asignado a otra persona. Un segundo clic puede descontar dos veces. Un aviso que confunde una fecha inválida con un festivo no ayuda a corregirla. Aquí una persona puede consultar su recibo simulado y solicitar días; otra revisa cobertura y resuelve. RH ve el conjunto. Un compañero no debe ver un folio ajeno.
+- **0:00–0:40 · El problema.** Una hoja de cálculo puede cuadrar en total y asignar días o importes a la persona equivocada. En Nómina, distingue el recibo simulado de la proyección. Muestra un aviso y la fecha a la que corresponde.
+- **0:40–1:30 · La decisión.** Entra como empleado, elige dos días hábiles y sigue el folio. En un caso con diez días, solicitar deja diez. RH, con otra identidad, revisa la cobertura y aprueba: quedan ocho. Repite la consulta y comprueba que siguen siendo ocho. Un compañero sin permiso no debe ver el folio.
+- **1:30–2:20 · La ingeniería.** Excel aporta el corte inicial. El importador concilia por clave, quincena y concepto en centavos. PostgreSQL, no el navegador, autoriza y registra cada transición. El portal Next.js lee con los permisos de la sesión. El retorno al libro se valida por folio antes de sustituirlo: no hay dos sistemas escribiendo decisiones en paralelo.
+- **2:20–3:00 · La prueba y el límite.** Enseña el historial de un folio, un acceso rechazado y el SHA servido frente al de GitHub. Son diez perfiles simulados: no se emiten recibos fiscales ni se ordenan pagos. Para un cliente se deben acordar fuentes, reglas, permisos, infraestructura y criterios de aceptación antes de usar datos reales. No se atribuyen ahorros ni resultados comerciales a esta demostración.
 
-## Recorrido de tres minutos
+## Una decisión comprobable: ¿se puede aprobar esta ausencia?
 
-1. **0:00–0:40 · Encontrar el problema.** En Vista general señala el aviso de cobertura y su fecha. Distingue un recibo simulado de una proyección. En Personal filtra el directorio, abre el detalle y regresa sin perder la selección.
-2. **0:40–1:30 · Seguir un folio.** Usa el caso de prueba de diez días disponibles. Solicitar dos conserva diez. Aprobar deja ocho. La segunda decisión se rechaza y siguen siendo ocho. Muestra una fecha festiva y otra fuera del intervalo: ambas impiden enviar, pero los mensajes son distintos.
-3. **1:30–2:20 · Explicar por qué.** La clave es el folio, no la posición en la hoja. La base valida identidad, área, calendario y estado antes de descontar. El navegador ayuda a corregir la entrada; no concede permisos. Enseña la prueba de acceso denegado y la bitácora.
-4. **2:20–3:00 · Mostrar la evidencia.** Abre el trabajo de CI del commit y sus pasos. Explica qué fallaría con un centavo cambiado, una sesión sin vínculo o un segundo cierre. Para un piloto se acuerdan fuentes, roles, calendarios y criterios de aceptación; esta muestra no acredita ahorros ni carga comercial.
+**Una solicitud no es un descuento.** Con diez días disponibles, pedir dos deja diez. Cuando RH aprueba con otra identidad, quedan ocho. Si se pierde la respuesta, primero se consulta el folio: ni el navegador ni una notificación sustituyen al saldo confirmado. En un conflicto por cobertura la segunda solicitud queda pendiente, no rechazada.
 
-## Arquitectura y flujo de datos
+| Pregunta de revisión | Evidencia que hay que abrir | Qué no demuestra |
+|---|---|---|
+| ¿Qué cambió para el empleado? | [Formulario](../web/components/acciones.tsx), [motivos y límites](../web/components/vacaciones.ts), [casos de teclado y reintento](../web/tests/portal-ci.mjs) | La interfaz de CI usa transporte simulado. |
+| ¿Qué impide descontar dos veces? | [RLS por identidad](../qa-sql/rls.sql), [API con sesiones firmadas](../qa-sql/identity/verify.py), [saldo independiente](../control-saldos/src/main.rs) | Una secuencia controlada no es una prueba de carga. |
+| ¿Qué identifica esta entrega? | [Revisión previa al cambio](workflows/ci.yml) | Un build local no es una ejecución de Actions ni acredita el despliegue de la rama. |
+
+### Límites operativos y de confianza
 
 ```mermaid
 flowchart LR
-  Source[Filas sintéticas] --> ETL[Python: claves y centavos]
-  ETL --> Check[Conciliación por concepto]
-  SQL[Casos SQL sintéticos] --> PG[PostgreSQL 17 aislado]
-  PG --> Ledger[Folios, decisiones y auditoría]
-  Ledger --> Balance[Saldo y cierres]
-  Fixtures[Respuestas locales de prueba] --> UI[Next.js + React]
-  UI --> Browser[Pruebas de navegador]
-  Rust[Rust: cálculo independiente] --> Check
+  subgraph Source[Referencia de RH]
+    X[Excel aprobado] -->|huella y validación por tabla| PY[Python ETL]
+    PY -->|carga administrativa| S[Staging privado]
+  end
+  subgraph Cloud[Supabase]
+    S -->|conciliar antes de aceptar| DB[(PostgreSQL)]
+    A[Auth: sesión vigente] -->|identidad y rol| R[RPC y políticas por fila]
+    R -->|escritura transaccional| DB
+    DB -->|vistas por identidad| R
+    DB -->|aviso privado sin filas| RT[Realtime]
+  end
+  subgraph Interface[Portal en Vercel]
+    UI[React y Next.js]
+  end
+  UI -->|iniciar sesión| A
+  UI <-->|calendario, solicitud, decisión y saldo| R
+  RT -.->|volver a consultar| UI
+  DB -.->|conciliación aparte| RS[Rust: saldo]
+  DB -->|lectura consistente: folios, decisiones y saldos| OP[Operador local de RH]
+  OP -->|clave y folio| COPY[Copia privada en Excel]
+  COPY -->|recálculo y comparación por persona| V{¿Cuadra y sigue vigente?}
+  V -->|sí, con cambios y --apply| X
+  V -->|no| STOP[Conservar el maestro]
+  GH[GitHub: código y pruebas] -->|commit verificado| UI
 ```
 
-Son bancos de prueba separados. El [importador](../etl/maestro.py) compara por persona, periodo y concepto; los errores no se compensan entre sí. El [retorno](../etl/retorno.py) comprueba el folio y el saldo previo. En operación el corte inicial viene de Excel, PostgreSQL es la autoridad de las decisiones y el operador valida la vuelta al libro. Este repositorio no abre ese libro ni se conecta a esa base.
+El Excel importado es el origen certificado; desde la carga, PostgreSQL gobierna las solicitudes y sus decisiones. El retorno al mismo libro es manual y no reimporta el lote. GitHub no transporta registros de trabajadores. La revisión del libro y el commit son huellas distintas; el corte debe sobrevivir a una nueva publicación de código.
 
-## Modelo relacional principal
+### Secuencia del folio y recuperación
+
+```mermaid
+sequenceDiagram
+  actor E as Empleado
+  participant P as Portal
+  participant D as PostgreSQL
+  actor H as RH
+  E->>P: Abrir solicitud
+  P->>D: calendario_vacaciones con sesión
+  D-->>P: Desde, hasta y festivos
+  E->>P: Elegir periodo y confirmar
+  P->>D: solicitar_vacaciones(inicio, fin)
+  alt Sin días hábiles o fuera de ventana
+    D-->>P: 23514 y motivo estable, sin folio nuevo
+  else Periodo viable
+    D-->>P: Folio pendiente, saldo 10
+    H->>D: Aprobar o rechazar con motivo (folio ajeno)
+    D->>D: Calendario → área → fila → sesión, días, saldo y cobertura
+    alt Viable
+      D-->>H: Decisión y bitácora confirmadas
+    else No viable o ya resuelto
+      D-->>H: 23514 con el motivo; solo queda rechazar con motivo
+    end
+    P->>D: Releer con la identidad del empleado
+    D-->>P: Saldo confirmado con la sesión del titular
+    P-->>E: Un solo descuento de 2 si la aprobación se confirmó
+    H->>D: Solicitar instantánea de lectura (operador local)
+    D-->>H: Origen, controles, eventos, saldos y folios
+    H->>H: Actualizar copia y recalcular en Microsoft Excel
+    H->>D: Releer y comparar antes de reemplazar
+    Note over H,D: Si cambió el libro o el corte, se cancela el reemplazo
+  end
+```
+
+[Migración base con el calendario y la decisión](../supabase/migrations/20261231030001_vacaciones_nomina.sql) · [contrato de vacaciones](../qa-sql/contrato_vacaciones.sql). Los códigos `QL_VAC_NO_WORKDAYS` y `QL_VAC_RANGE` viajan en `details`; el cliente conserva las fechas y el servidor vuelve a validar. Si un nuevo festivo cambia un periodo de dos días hábiles a uno, `QL_VAC_DAYS_CHANGED` impide aprobarlo bajo bloqueos de calendario, área y fila. El folio conserva los días solicitados, queda pendiente y no genera descuento. RH puede rechazarlo con motivo; la persona vuelve a solicitar el periodo correcto. No reintentar una escritura incierta automáticamente.
+
+### Datos mínimos de esta decisión
 
 ```mermaid
 erDiagram
-  AREAS_COBERTURA ||--o{ TBL_EMPLEADOS : agrupa
-  TBL_EMPLEADOS ||--o{ TBL_NOMINA_QUINCENAL : recibe
-  TBL_EMPLEADOS ||--o{ TBL_SOLICITUDES_VAC : solicita
-  TBL_SOLICITUDES_VAC ||--o{ TBL_AUDITORIA : registra
-  META_CARGA ||--o{ CONTROLES_EXCEL : identifica
+  areas_cobertura ||--o{ tbl_empleados : area
+  tbl_empleados ||--o{ tbl_solicitudes_vac : "emp_id y area"
+  tbl_solicitudes_vac ||--o{ tbl_auditoria : sol_id
+  auth_users |o--o{ tbl_auditoria : actor
+  meta_carga ||--o{ controles_excel : libro_sha256
+  areas_cobertura { text area PK }
+  tbl_empleados {
+    text emp_id PK
+    text area FK
+  }
+  tbl_solicitudes_vac {
+    text sol_id PK
+    text emp_id FK
+    text area FK
+    text estado
+  }
+  tbl_auditoria {
+    uuid id PK
+    text sol_id FK
+    uuid actor FK
+  }
+  auth_users { uuid id PK }
+  meta_carga { text lote PK }
+  controles_excel {
+    smallint orden PK
+    text libro_sha256 FK
+  }
 ```
 
-El padrón usa `emp_id`; los recibos, `(emp_id, periodo_id)`. Las solicitudes y los recibos validan el par `(emp_id, area)`. Cada evento de auditoría apunta a `sol_id`. Cada control de Excel referencia el lote por su huella. El catálogo de prueba contiene 26 tablas con RLS forzada, 17 claves foráneas y 10 vistas con permisos del invocador. No hay escritura directa de las tablas para `anon` ni `authenticated`.
+Este es un subgrafo, no el inventario total. `auth_users` representa `auth.users`. La FK de la solicitud es **compuesta**, no dos relaciones independientes. [Aserciones sobre el catálogo](../qa-sql/contrato_vacaciones.sql) y [diccionario completo](../supabase/sql/diccionario.sql). Los índices por persona, área, actor, folio y revisión sostienen la consulta y la conciliación.
 
-## Decisiones, seguridad y límites
+| Identidad | Operación permitida | Rechazo exigido |
+|---|---|---|
+| Sin sesión o sesión revocada | Ningún dato de personal | No hay lectura de saldos ni llamada efectiva de escritura. |
+| Empleado (incluido el cargo histórico de supervisor) | Consultar lo propio y solicitar dentro del calendario | Sin folios ajenos, lectura por área, autoaprobación ni escritura directa. |
+| RH | Revisar a todo el personal y resolver folios ajenos | Sin atajo directo sobre la tabla ni autoaprobación. |
+| Carga controlada | Reproducir un lote idéntico sin borrar decisiones | No aceptar contenido cambiado bajo la misma huella. |
 
-| Decisión | Prueba que la puede refutar |
-|---|---|
-| Dinero decimal y claves únicas, no totales flotantes | [Pruebas del importador](../etl/test_maestro.py) y [retorno](../etl/test_retorno.py): alterar o duplicar una clave debe fallar. |
-| El saldo resta aprobaciones y cierres vigentes una vez | [Cálculo independiente](../control-saldos/src/main.rs) y [casos SQL](../qa-sql/calendario.sql): titular y operador deben coincidir; la autoaprobación se rechaza. |
-| Permisos por fila y revisión al resolver, no botones ocultos | [Ensayo de PostgreSQL](../qa-sql/verificar.sh): aplica las migraciones, comprueba permisos, revierte y reaplica. |
-| Un aviso sirve para corregir la entrada | [Formulario](../web/components/acciones.tsx) y [pruebas de navegador](../web/tests/portal-ci.mjs): el festivo y el rango inválido se distinguen incluso sin antigüedad; las fechas válidas no eliminan el requisito. |
-| Datos locales y fallos visibles | [Origen permitido](../web/lib/origin.ts), [contraprueba](../web/tests/sandbox.test.mjs) y [lista de archivos](../qa/boundary.py). La demo no admite un servidor de datos externo. |
+### Qué demuestra QA
 
-Si una respuesta se pierde, primero se consulta el folio. No se reenvía una operación incierta. Ante una desconexión la pantalla avisa y permite recuperar la lectura. Una compensación de ensayo conserva la auditoría; no es una cancelación de vacaciones reales.
+- `bash qa-sql/verificar.sh`: PostgreSQL 17 efímero sin red. Aplica la [migración base](../supabase/migrations/20261231030001_vacaciones_nomina.sql), exige el [inventario exacto](../qa-sql/estado.sql) (21 tablas con PK, política y FORCE RLS; 9 vistas con invocador; funciones, disparadores y políticas enumerados), la revierte y la reaplica con esquema idéntico. Con [datos sintéticos](../qa-sql/datos.sql) comprueba la compuerta de nómina al centavo, procedencia, supervisión y conciliación, [RLS por identidad](../qa-sql/rls.sql), el [conector del libro](../qa-sql/carga.sql) y que la consulta 11 detecta un centavo alterado, una fila repetida y una hoja ausente.
+- `python3 -B qa-sql/identity/verify.py --pull`: en un Docker local aislado descarga, solo si faltan, las imágenes fijadas; el ensayo no expone puertos. GoTrue emite sesiones de cuatro cuentas ficticias y PostgREST aplica las RPC y RLS. Cubre dos empleados, el cargo histórico de supervisor y RH, rechazo sin sesión, escrituras por tabla denegadas, error por fecha o festivo, endpoints inexistentes y revocación. No usa el proveedor externo de Google ni certifica WebSocket.
+- `QL_REAL_API=1 bash web/tests/comprobar.sh` desde la raíz con Chromium desechable e imágenes locales. Ejecuta la suite de interfaz y después el formulario con transporte HTTP real hacia Auth y PostgREST por la red desechable de Docker. Un empleado solicita, otro no ve el folio, RH decide y el titular vuelve a entrar. Un cambio de festivos debe inhabilitar Aprobar, permitir Rechazar solo con motivo y conservar los días originales y la auditoría.
+- Para una prueba humana, elegir un folio sintético y dos usuarios de igual rol. Verificar autorización y denegación, reconexión, relectura tras perder confirmación y auditoría del mismo folio. Registrar SHA, entorno, estado y resultado agregado; no publicar identificadores ni sesiones.
 
-El navegador usa respuestas locales controladas. La suite SQL sí ejecuta PostgreSQL, sin red. Ninguna de las dos sustituye una sesión Google real, una prueba de carga, una implantación con datos personales o una validación fiscal. No hay pagos, sincronización automática ni credenciales para acceder al sistema privado.
+## Cómo recorrer el portal
 
-## Comprobar antes de cada push
+El portal abre en **Vacaciones**. Cada empleado consulta su saldo y estado, y registra su propia solicitud. RH filtra por persona y toma las decisiones; ninguna persona aprueba su propia solicitud. **Nómina** muestra los recibos de los periodos disponibles: RH puede consultar a todo el personal y el resto de las cuentas solo sus propios recibos. El cargo histórico de supervisor no amplía el acceso.
 
-Usa Python 3.13, Rust estable, Node 26, Docker local, Chrome, ShellCheck y actionlint. Desde la raíz, en un entorno limpio:
+La conciliación se comprueba en Supabase y el libro maestro se recalcula en Excel. Las consultas de control son para el operador y no se agregan al menú del portal. Los datos son de demostración y no constituyen comprobantes fiscales ni instrucciones de pago.
 
-```bash
-set -euo pipefail
-docker context show
-[[ $(docker context inspect --format '{{(index .Endpoints "docker").Host}}') == unix://* ]]
-docker version --format '{{.Server.Version}}'
-actionlint
-python3 -B qa/boundary.py
-python3 -B -m unittest discover -s qa
-python3 -m venv .venv
-.venv/bin/python -m pip install --require-hashes --only-binary=:all: -r requirements.txt
-.venv/bin/python -B -m unittest discover -s etl -t .
-(cd control-saldos && cargo fmt --check && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings)
-shellcheck qa-sql/verificar.sh web/tests/comprobar.sh
-bash qa-sql/verificar.sh
-(cd web && npm ci --ignore-scripts --no-audit && npm audit --omit=dev --audit-level=high && npm test && npm run typecheck && npm run lint && bash tests/comprobar.sh)
-git status --short
-```
+## Ejecutar y verificar
 
-Docker levanta PostgreSQL 17 de forma temporal, sin red ni puertos; prueba esquema, permisos, reversión y reaplicación. Las pruebas del navegador usan datos ficticios en loopback. No subas artefactos, libros, credenciales ni registros. Ante un fallo no envíes cambios.
+| Carpeta | Responsabilidad | Frontera |
+|---|---|---|
+| `etl/` | Proyección del libro, conciliación y retorno de vacaciones | `sol_id` y `emp_id`; nunca publica datos |
+| `control-saldos/` | Oráculo Rust de días | TSV local; no lee credenciales |
+| `supabase/{migrations,rollback,sql}/` | Contratos, cambios reversibles y consultas revisadas | FK, RLS, ACL, sesión y registro de decisiones |
+| `qa-sql/` | PostgreSQL efímero, GoTrue, PostgREST y concurrencia | Identidades sintéticas y red interna |
+| `web/` | Portal de Vacaciones y Nómina, React y Next.js | Usuario conectado, no rol privilegiado |
+
+**Un comando desde la raíz:** `./verificar.sh`. Requiere Node 26, npm, Python 3.13 con `uv`, Rust con rustfmt y clippy, Docker local, `actionlint`, `shellcheck`, `ruff`, `gitleaks` y Chrome para el Chromium desechable de Playwright. Deben estar libres los puertos locales 3279 y 58671. Usa el lockfile web y las imágenes fijadas por digest. No conecta al proyecto remoto ni abre el libro de RH. El estado de commit **local** se publica únicamente tras correr la suite sobre el SHA limpio. No es GitHub Actions.
+
+### Controles de la demostración de Vacaciones y Nómina
+
+
+- El mapa de las diez hojas y los controles 01–11 están en [controles.sql](../supabase/sql/controles.sql); 12–15 reutilizan inventario, diccionario, ensayo de cierres y supervisión. El resultado no certifica que los textos privados de Studio o la instalación de otro cliente estén actualizados.
+- La consulta 11 compara los registros de entrada con el padrón, las quincenas y las solicitudes del corte por valor tipado y con multiplicidad. Un nuevo movimiento legítimo puede requerir conciliar el retorno, no borrar la diferencia. La devolución de Excel se acredita por separado. Sin documentos de cierre no hay constancia de pago.
+- `bash qa-sql/verificar.sh` inyecta en PostgreSQL desechable un centavo de diferencia, una fila duplicada y una hoja ausente. Las tres deben detectarse y la transacción se revierte.

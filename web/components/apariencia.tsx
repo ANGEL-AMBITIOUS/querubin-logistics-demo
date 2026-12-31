@@ -4,6 +4,8 @@ import { Monitor, Moon, Sun } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { appearanceKey, resolveAppearance, type Appearance } from '../lib/appearance'
 
+export const nombres: Record<Appearance, string> = { system: 'Automático', light: 'Claro', dark: 'Oscuro' }
+
 function normalize(value?: string | null): Appearance {
   return value === 'light' || value === 'dark' ? value : 'system'
 }
@@ -15,9 +17,10 @@ function sync(mode: Appearance) {
   return root.dataset.theme
 }
 
-export function Apariencia() {
-  const [choice, setChoice] = useState<Appearance>('system')
-  const [dark, setDark] = useState(false)
+export function useAppearance() {
+  // Solo se monta en el navegador, tras revisar la sesión: nace con el tema que ya está a la vista.
+  const [choice, setChoice] = useState(() => normalize(document.documentElement.dataset.mode))
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
   function reflect(mode: Appearance) {
     setChoice(mode)
     setDark(sync(mode) === 'dark')
@@ -47,12 +50,17 @@ export function Apariencia() {
     } catch { /* Private browsing: keep the choice for this page only. */ }
     reflect(mode)
   }
+  return { choice, dark, choose }
+}
+
+export function Apariencia() {
+  const { choice, dark, choose } = useAppearance()
   const Icon = choice === 'system' ? Monitor : dark ? Moon : Sun
   const current = dark ? 'oscuro' : 'claro'
   return <label className="apariencia" title={choice==='system' ? `Automático · ahora ${current}` : `Modo ${current}`}>
     <Icon size={18} aria-hidden />
     <select id="appearance" aria-label="Apariencia" aria-describedby="appearance-current" value={choice} onChange={e=>choose(e.target.value)}>
-      <option value="system">Automático</option><option value="light">Claro</option><option value="dark">Oscuro</option>
+      {Object.entries(nombres).map(([modo, nombre]) => <option key={modo} value={modo}>{nombre}</option>)}
     </select>
     <span id="appearance-current" className="sr-only">Ahora en modo {current}</span>
   </label>

@@ -1,0 +1,270 @@
+/* Tablero: vacaciones y nómina con la identidad del acceso (sus tokens y su IBM Plex Sans).
+   Todo vive bajo .ql-tablero para que nada de esto alcance la pantalla de acceso. */
+.ql-tablero {
+  --control: 36px;
+  font-family: "IBM Plex Sans", "Inter Variable", sans-serif;
+  min-height: 100svh;
+  background: var(--ground);
+  color: var(--ink);
+}
+@media (max-width: 1023px), (pointer: coarse) {
+  .ql-tablero { --control: 44px; }
+}
+
+/* Cabecera: una barra en escritorio con la marca al centro; en móvil, las pestañas bajan a su propia fila. */
+.ql-tablero .cabecera { background: var(--surface); border-bottom: 1px solid var(--line); color: var(--ink); }
+.ql-tablero .barra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  max-width: 1280px;
+  min-height: 56px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+.ql-tablero .marca { grid-column: 2; grid-row: 1; display: inline-flex; align-items: center; gap: 10px; color: var(--ink); }
+.ql-tablero .marca svg { width: 28px; height: 28px; }
+.ql-tablero .marca > span { display: grid; font-size: 14px; line-height: 1; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+.ql-tablero .marca em { margin-top: 3px; font-size: 11px; font-style: normal; font-weight: 500; letter-spacing: .14em; color: var(--muted); }
+.ql-tablero .navegacion { grid-column: 1; grid-row: 1; display: flex; align-self: stretch; gap: 4px; }
+.ql-tablero .navegacion a {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  transition: color 150ms, border-color 150ms;
+}
+.ql-tablero .navegacion a:hover { color: var(--ink); }
+.ql-tablero .navegacion a[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--action); }
+.ql-tablero .navegacion a:focus-visible { outline-offset: -4px; }
+.ql-tablero .herramientas { grid-column: 3; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.ql-tablero .quien { margin-right: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ql-tablero .apariencia { position: relative; display: inline-flex; align-items: center; height: var(--control); border-radius: 8px; color: var(--ink); }
+.ql-tablero .apariencia:hover { background: var(--low); }
+.ql-tablero .apariencia > svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.ql-tablero .apariencia select {
+  width: 136px;
+  height: var(--control);
+  min-height: var(--control);
+  margin: 0;
+  padding: 0 8px 0 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ql-tablero .apariencia select:focus-visible { outline-offset: -3px; }
+.ql-tablero .apariencia option { background: var(--surface); color: var(--ink); }
+.ql-tablero #salir {
+  min-height: var(--control);
+  padding: 0 12px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ql-tablero #salir:hover { background: var(--low); }
+@media (max-width: 999px) {
+  .ql-tablero .barra { grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-rows: 52px auto; row-gap: 4px; padding-inline: 8px; }
+  .ql-tablero .herramientas { display: contents; }
+  .ql-tablero .quien { display: none; }
+  .ql-tablero .apariencia { grid-column: 1; grid-row: 1; width: 44px; justify-content: center; }
+  .ql-tablero .apariencia > svg { left: 13px; }
+  .ql-tablero .apariencia select { width: 44px; padding: 0; color: transparent; appearance: none; }
+  .ql-tablero #salir { grid-column: 3; grid-row: 1; width: 44px; padding: 0; border-color: transparent; background: transparent; }
+  .ql-tablero #salir span { display: none; }
+  .ql-tablero .marca { justify-self: center; }
+  .ql-tablero .navegacion { grid-column: 1 / -1; grid-row: 2; gap: 8px; }
+  .ql-tablero .navegacion a { flex: 1 1 0; justify-content: center; min-height: 44px; padding: 0 4px; font-size: 13px; line-height: 16px; text-align: center; white-space: normal; }
+}
+
+/* Página */
+.ql-tablero .pagina { line-height: 1.45; }
+.ql-tablero .vista { display: grid; gap: 16px; }
+.ql-tablero .encabezado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ql-tablero .encabezado h1 { color: var(--ink); font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; }
+.ql-tablero .encabezado p { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.ql-tablero .clave { margin-left: 4px; color: var(--muted); font-size: 12px; }
+
+/* Estados con texto y tono propio, nunca solo color. */
+.ql-tablero .estado { min-height: 0; display: inline-flex; align-items: center; padding: 1px 8px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+.ql-tablero .estado.aprobada { color: var(--ok); background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
+.ql-tablero .estado.pendiente { color: var(--warn); background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
+.ql-tablero .estado.rechazada { color: var(--bad); background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
+
+/* Controles: la acción principal es sólida como «Ingresar»; el acento queda para selección y foco. */
+.ql-tablero .boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ql-tablero .boton:enabled:hover { background: var(--low); }
+.ql-tablero .boton:disabled { border-color: var(--line); background: var(--track); color: var(--muted); }
+.ql-tablero .primario:enabled { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+.ql-tablero .primario:enabled:hover { background: color-mix(in srgb, var(--ink) 86%, var(--surface)); }
+.ql-tablero .peligro:enabled { border-color: var(--bad); color: var(--bad); }
+.ql-tablero .peligro:enabled:hover { background: var(--bad-bg); }
+.ql-tablero .enlace { min-width: 0; min-height: var(--control); padding: 0 4px; background: transparent; color: var(--brand); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.ql-tablero .cerrar { min-width: var(--control); min-height: var(--control); padding: 0; border-radius: 8px; background: transparent; color: inherit; }
+.ql-tablero .segmentos { display: inline-flex; flex-wrap: wrap; justify-self: start; gap: 8px; padding: 4px; border-radius: 10px; background: var(--track); }
+.ql-tablero .segmentos button { min-width: 0; min-height: 32px; padding: 0 12px; border-radius: 7px; background: transparent; color: var(--ink); font-size: 13px; font-weight: 500; }
+.ql-tablero .segmentos button[aria-pressed="true"] { background: var(--surface); font-weight: 600; box-shadow: 0 1px 2px rgb(23 25 28 / 12%); }
+.ql-tablero .cuenta { margin-left: 2px; color: var(--muted); font-weight: 400; }
+.ql-tablero .filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ql-tablero .busqueda { position: relative; flex: 1 1 280px; min-width: 0; }
+.ql-tablero .busqueda svg { position: absolute; top: 50%; left: 10px; color: var(--muted); pointer-events: none; transform: translateY(-50%); }
+.ql-tablero .vista :is(input:not([type="checkbox"]), select) { min-height: var(--control); border: 1px solid var(--stroke); border-radius: 8px; background: var(--surface); color: var(--ink); font-family: inherit; font-size: 14px; font-weight: 400; }
+.ql-tablero .busqueda input { width: 100%; margin: 0; padding-left: 34px; }
+.ql-tablero label.filtros { font-size: 13px; font-weight: 500; }
+.ql-tablero .filtros select { width: auto; min-width: 150px; max-width: 100%; padding-inline: 10px; }
+
+/* Mensajes */
+.ql-tablero .mensaje {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ql-tablero .mensaje[data-state="success"] { border-color: color-mix(in srgb, var(--ok) 25%, transparent); background: var(--ok-bg); color: var(--ok); }
+.ql-tablero .mensaje:is([data-state="error"], [data-state="stale"]) { border-color: color-mix(in srgb, var(--bad) 25%, transparent); background: var(--bad-bg); color: var(--bad); }
+.ql-tablero .mensaje[data-state="partial"] { border-color: color-mix(in srgb, var(--warn) 25%, transparent); background: var(--warn-bg); color: var(--warn); }
+.ql-tablero .mensaje .boton { color: var(--ink); }
+.ql-tablero .mensaje .enlace { color: inherit; }
+.ql-tablero .cargando { display: grid; place-items: center; min-height: 50svh; color: var(--muted); }
+.ql-tablero .vacio { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 16px; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* Listas con detalle en su lugar: solicitudes y recibos. */
+.ql-tablero .lista { padding: 4px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.ql-tablero .lista ul { list-style: none; }
+.ql-tablero .lista li { padding-block: 4px; }
+.ql-tablero .lista li + li { border-top: 1px solid var(--line); }
+.ql-tablero .fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 64px 96px 92px 16px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 35px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+}
+.ql-tablero .fila:not(:has(.fila-persona)) { grid-template-columns: minmax(0, 1fr) 64px 96px 92px 16px; }
+.ql-tablero .fila.fila-recibo { grid-template-columns: minmax(0, 1fr) auto 16px; }
+.ql-tablero .fila:enabled:hover, .ql-tablero .fila[aria-expanded="true"] { background: var(--low); }
+.ql-tablero .fila[aria-expanded="true"] .flecha { transform: rotate(180deg); }
+.ql-tablero .flecha { color: var(--muted); transition: transform 150ms; }
+.ql-tablero .fila-persona { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ql-tablero .fila-persona strong { font-weight: 500; }
+.ql-tablero :is(.fila-dias, .fila-neto, .fila-fecha) { text-align: right; white-space: nowrap; }
+.ql-tablero .fila-neto { font-weight: 600; }
+.ql-tablero .fila-fecha { color: var(--muted); font-size: 12px; }
+.ql-tablero :is(.decision, .recibo) { color: var(--ink); overflow-wrap: anywhere; }
+.ql-tablero .decision { margin-block: 4px; padding: 12px 14px; border-radius: 8px; background: var(--low); }
+.ql-tablero .decision p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.ql-tablero .decision .riesgo { color: var(--warn); }
+.ql-tablero .resolucion { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 10px; }
+.ql-tablero .resolucion label { flex: 1 1 260px; min-width: 0; font-size: 13px; font-weight: 500; }
+.ql-tablero :is(.decision, .nueva) [role="alert"] { color: var(--bad); font-weight: 500; }
+.ql-tablero .rechazo { margin-top: 8px; font-size: 13px; }
+
+/* Solicitud nueva, en línea y sin modal. */
+.ql-tablero .nueva { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.ql-tablero .nueva-titulo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ql-tablero .nueva-titulo h2 { color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; }
+.ql-tablero .nueva > p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.ql-tablero .campos { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 10px; }
+.ql-tablero .campos label { flex: 1 1 165px; min-width: 0; font-size: 13px; font-weight: 500; }
+.ql-tablero .confirmacion { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; cursor: pointer; }
+.ql-tablero .confirmacion input { min-width: 20px; min-height: 20px; width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.ql-tablero #ayuda-fechas { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.ql-tablero .nueva #ayuda-fechas[role="alert"] { color: var(--bad); }
+
+/* Recibo: un desglose que se lee de corrido e imprime solo el propio. */
+.ql-tablero .recibo { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.ql-tablero .lista .recibo { margin-block: 4px; border: 0; border-radius: 8px; background: var(--low); }
+.ql-tablero .recibo h2 { margin-block: 1em; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; }
+.ql-tablero .recibo > p { margin-top: 2px; color: var(--muted); font-size: 13px; }
+.ql-tablero .recibo dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; max-width: 520px; margin-top: 12px; font-size: 13px; }
+.ql-tablero .recibo dd { text-align: right; }
+.ql-tablero .recibo .neto { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 600; }
+.ql-tablero .recibo .boton { margin-top: 12px; }
+
+.ql-tablero .pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; color: var(--muted); font-size: 12px; }
+.ql-tablero .actualizar { min-width: 0; min-height: var(--control); padding: 0 8px; gap: 6px; background: transparent; color: var(--ok); font-size: 12px; font-weight: 500; }
+
+@media (max-width: 1023px), (pointer: coarse) {
+  .ql-tablero .segmentos button { min-height: 44px; height: auto; }
+  .ql-tablero .fila { min-height: 44px; }
+}
+@media (max-width: 767px) {
+  .ql-tablero .vista { gap: 12px; }
+}
+@media (max-width: 639px) {
+  .ql-tablero .segmentos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .ql-tablero .busqueda { flex-basis: 100%; }
+  .ql-tablero .filtros select { flex: 1 1 135px; min-width: 0; }
+  .ql-tablero .filtros .boton { flex-grow: 1; }
+  .ql-tablero .vista :is(input:not([type="checkbox"]), select) { font-size: 16px; }
+  .ql-tablero .fila, .ql-tablero .fila:not(:has(.fila-persona)) { grid-template-columns: minmax(0, 1fr) auto 16px; row-gap: 2px; }
+  .ql-tablero .fila > :first-child { grid-column: 1; grid-row: 1; }
+  .ql-tablero .fila .estado { grid-column: 2; grid-row: 1; justify-self: end; }
+  .ql-tablero .fila .flecha { grid-column: 3; grid-row: 1 / span 2; }
+  .ql-tablero .fila :is(.fila-periodo, .fila-dias) { grid-row: 2; color: var(--muted); font-size: 12px; }
+  .ql-tablero .fila-persona + .fila-periodo { grid-row: 2; grid-column: 1; }
+  .ql-tablero .fila .fila-dias { grid-column: 2; }
+  .ql-tablero .fila:not(:has(.fila-persona)) .fila-periodo { grid-row: 1; color: var(--ink); font-size: 14px; }
+  .ql-tablero .fila:not(:has(.fila-persona)) .fila-dias { grid-column: 1; text-align: left; }
+  .ql-tablero .fila .fila-fecha { grid-column: 2; grid-row: 2; }
+  .ql-tablero .fila:has(.fila-persona) .fila-fecha { display: none; }
+  .ql-tablero .fila.fila-recibo .fila-neto { grid-column: 2; grid-row: 1 / span 2; }
+  .ql-tablero .fila-persona { white-space: normal; }
+}
+
+@media (max-width: 359px) {
+  .ql-tablero .filtros select { flex-basis: 100%; }
+}
+
+@media print {
+  body { background: var(--surface); }
+  body *:not(:has([data-imprimible]), [data-imprimible], [data-imprimible] *) { display: none !important; }
+  body :has([data-imprimible]) { display: block; padding: 0; border: 0; box-shadow: none; }
+  [data-imprimible] button { display: none !important; }
+  :root,:root[data-theme=dark]{color-scheme:light;--ground:#fff;--surface:#fff;--ink:#17191c;--muted:#373b40;--brand:#17191c;--line:#c5c8ca;--low:#fff;--tint:#fff;}
+}

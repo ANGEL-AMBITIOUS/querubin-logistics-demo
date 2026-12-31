@@ -1,4 +1,4 @@
-"""Salida por lote desde las cuatro tablas del libro certificado."""
+"""Salida por lote desde las tres tablas del libro certificado."""
 
 import hashlib
 import io
@@ -54,13 +54,6 @@ TABLAS = [
         "minRows": 12,
         "maxRows": 15,
         "pk": "sol_id",
-    },
-    {
-        "name": "tbl_Certificados",
-        "csv": "csv/certificados.csv",
-        "minRows": 12,
-        "maxRows": 15,
-        "pk": "folio",
     },
 ]
 
@@ -150,13 +143,16 @@ def exact(field, value):
 
 
 def read_tables(blob):
-    contract = {"tables": TABLAS}
     workbook = load_workbook(io.BytesIO(blob), data_only=True)
     if workbook.epoch.date() != date(1899, 12, 30):
         raise ValueError("Calendario de Excel no admitido")
+    required = {spec["name"] for spec in TABLAS}
+    for name in sorted(required):
+        if name not in workbook or name not in workbook[name].tables:
+            raise ValueError(f"Falta la tabla requerida {name}")
     for sheet in workbook:
         for tag in sheet.tables:
-            if tag not in {x["name"] for x in TABLAS}:
+            if tag not in required:
                 extra = sheet.tables[tag]
                 for row in list(sheet[extra.ref])[1:]:
                     if any(c.value is not None for c in row):
@@ -174,7 +170,7 @@ def read_tables(blob):
         paths = {r.get("Id"): r.get("Target") for r in rels}
         sheets = ElementTree.fromstring(package.read("xl/workbook.xml"))
         names = {s.get("name"): paths[s.attrib[REL]] for s in sheets.iter(NS + "sheet")}
-        for spec in contract["tables"]:
+        for spec in TABLAS:
             name = spec["name"]
             table = workbook[name].tables[name]
             first, header, last, end = range_boundaries(table.ref)

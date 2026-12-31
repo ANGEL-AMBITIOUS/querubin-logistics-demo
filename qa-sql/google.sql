@@ -4,8 +4,8 @@ begin;
 set local plpgsql.check_asserts = on;
 
 insert into public.tbl_empleados(emp_id,alias,rfc,area,rol,ingreso,sd,anios,derecho,laborados,factor,sbc)
-values ('E10','Prueba RH','XXXX000000010','Sector B','rh',date '2025-12-18',400,1,12,365,1.05,420),
-       ('E01','Prueba 1','XXXX000000001','Sector A','empleado',date '2025-12-18',400,1,12,365,1.05,420);
+values ('E10','Prueba RH','XXXX000000010','Grupo 02','rh',date '2025-12-18',400,1,12,365,1.05,420),
+       ('E01','Prueba 1','XXXX000000001','Grupo 01','empleado',date '2025-12-18',400,1,12,365,1.05,420);
 insert into privado.correos_autorizados(email,emp_id,rol) values ('rrhh@example.invalid','E10','rh');
 
 do $$

@@ -5,8 +5,8 @@ create role service_role nologin bypassrls;
 create role migrador nologin nosuperuser nobypassrls;
 grant create on database postgres to migrador;
 grant create on schema public to migrador;
-alter default privileges for role migrador in schema public grant all on tables to anon, authenticated;
-alter default privileges for role migrador in schema public grant execute on functions to anon, authenticated;
+alter default privileges for role migrador in schema public grant select on tables to anon, authenticated;
+alter default privileges for role migrador in schema public grant execute on functions to authenticated;
 create schema auth;
 create schema storage authorization migrador;
 create schema realtime authorization migrador;
@@ -34,7 +34,7 @@ create extension btree_gist with schema extensions;
 create table storage.buckets(
     id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
 );
-create table storage.objects(bucket_id text);
+create table storage.objects(bucket_id text, name text);
 create table realtime.messages(extension text, topic text);
 create table realtime.avisos(datos jsonb, evento text, canal text, privado boolean);
 create function realtime.topic() returns text language sql stable as $$
@@ -45,4 +45,4 @@ create function realtime.send(jsonb, text, text, boolean) returns void language 
 $$;
 alter table storage.objects enable row level security;
 alter table realtime.messages enable row level security;
-grant select, insert, update, delete on storage.objects, realtime.messages to anon, authenticated;
+grant select on storage.objects, realtime.messages to anon, authenticated;

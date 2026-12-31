@@ -1,37 +1,20 @@
-import "./registro.css"
+import "./tablero.css"
 import { RefreshCw, X } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import type { RealtimeChannel } from "@supabase/supabase-js"
-import { getSupabase } from "../lib/supabase"
-import { DetalleIncompleto, leerPanel, registrar, SinPerfil, type Cambio, type Lectura } from "./datos"
-import { Apariencia } from "./apariencia"
-import { Tablero } from "./tablero"
-
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import { useSearchParams } from "next/navigation"
-import { Consultas, Atajos, type VistaExcel } from "./consultas"
-import type { Seleccion } from "./consulta-excel"
-import { General, type MemoriaGeneral } from "./general"
-import { Personal, type MemoriaPersonal } from "./personal"
+import { abrirAvisos } from "../lib/portal"
+import { DetalleIncompleto, leerPanel, registrar, SinPerfil, vistasPara, type Cambio, type Lectura, type Vista } from "./datos"
+import { Apariencia } from "./apariencia"
+import { Solicitudes } from "./solicitudes"
 import { Nomina } from "./nomina"
-import { Asistente } from "./asistente"
-
-const vistas = { general: "Vista general", personal: "Personal", operacion: "Operación", asistente: "Asistente" }
-
-type Aviso = {
-  texto: string
-  error: boolean
-}
 
 export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode }) {
   const ruta = useSearchParams().get("vista")
-  const [personal, recordarPersonal] = useState<MemoriaPersonal["entrada"]>()
-  const [general, recordarGeneral] = useState<MemoriaGeneral["entrada"]>()
   const [datos, guardarDatos] = useState<Lectura>()
   const [fallo, guardarFallo] = useState("")
-  const [aviso, guardarAviso] = useState<Aviso>()
+  const [aviso, guardarAviso] = useState("")
   const [ocupado, cambiarOcupado] = useState(false)
   const [respaldo, usarRespaldo] = useState(false)
-  const [seleccion, seleccionar] = useState<Seleccion>({})
   const [intento, cambiarIntento] = useState(0)
   const [edad, actualizarEdad] = useState(0)
   const consulta = useRef<AbortController | null>(null)
@@ -48,12 +31,7 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
       const resultado = await leerPanel(signal)
       if (control.signal.aborted) return
       const alcance = JSON.stringify([resultado.perfil.rol,resultado.perfil.emp_id,resultado.perfil.area])
-      if (identidad.current && identidad.current !== alcance) {
-        seleccionar({})
-        recordarPersonal(undefined)
-        recordarGeneral(undefined)
-        guardarAviso(undefined)
-      }
+      if (identidad.current && identidad.current !== alcance) guardarAviso("")
       identidad.current = alcance
       guardarDatos(resultado)
       actualizarEdad(0)
@@ -62,19 +40,19 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
       if (control.signal.aborted) return
       control.abort()
       if (error instanceof SinPerfil) {
-        recordarPersonal(undefined)
-        recordarGeneral(undefined)
+        identidad.current = ""
+        guardarAviso("")
         guardarDatos(undefined)
         guardarFallo("No hay un perfil autorizado. Solicita acceso a Recursos Humanos.")
       } else if (error instanceof DetalleIncompleto) {
-        guardarFallo("Las solicitudes o constancias no coinciden con el resumen de RH.")
+        guardarFallo("Las solicitudes no coinciden con el resumen de RH.")
       } else {
         guardarFallo("No pudimos actualizar los datos. Comprueba tu conexión.")
       }
     } finally {
       if (consulta.current === control) consulta.current = null
     }
-  }, [guardarAviso, seleccionar, recordarPersonal, recordarGeneral])
+  }, [guardarAviso])
 
   useEffect(() => {
     activo.current = true
@@ -95,11 +73,10 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
 
   const { emp_id, area, rol } = datos?.perfil ?? {}
   useEffect(() => {
-    if (!rol || (rol !== "nomina" && (!emp_id || !area))) return
-    const cliente = getSupabase()
-    const canales: RealtimeChannel[] = []
+    if (!rol || !emp_id || !area) return
     const control = new AbortController()
-    let espera: number | undefined
+    let espera: number | undefined, relevo: number | undefined, worker: Worker | undefined
+    const reconectar = () => cambiarIntento(n => n + 1)
     function aviso() {
       if (control.signal.aborted || document.hidden) return
       window.clearTimeout(espera)
@@ -109,47 +86,38 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
       }, 550)
     }
     function degradar() {
-      if (!control.signal.aborted) usarRespaldo(true)
+      if (control.signal.aborted) return
+      usarRespaldo(true)
+      relevo ??= window.setInterval(() => { if (!document.hidden) reconectar() }, 60000)
     }
     const limite = window.setTimeout(degradar, 15000)
     async function conectar() {
-      const { data, error } = await cliente.rpc("mis_canales").abortSignal(control.signal)
+      const canal = await abrirAvisos(control.signal)
       if (control.signal.aborted) return
-      const temas = new Set<string>(rol === "nomina" ? ["nomina"] : [`emp:${emp_id}`])
+      const temas = new Set<string>([`emp:${emp_id}`])
       if (rol === "rh") temas.add("rh")
-      if (rol === "supervisor") temas.add(`area:${area}`)
-      if (error || !Array.isArray(data) || new Set(data).size !== temas.size ||
-          data.some(tema => !temas.has(tema))) return degradar()
-      await cliente.realtime.setAuth()
-      if (control.signal.aborted) return
-      const activos = new Set<string>()
-      for (const tema of temas) {
-        const canal = cliente.channel(tema, { config: { private: true } })
-        canales.push(canal)
-        canal.on("broadcast", { event: "cambio" }, aviso)
-          .subscribe(estado => {
-            if (control.signal.aborted) return
-            if (estado !== "SUBSCRIBED") {
-              activos.delete(tema)
-              degradar()
-            } else {
-              activos.add(tema)
-              if (activos.size === temas.size) {
-                window.clearTimeout(limite)
-                usarRespaldo(false)
-                aviso()
-              }
-            }
-          })
+      if (canal?.temas.length !== temas.size || canal.temas.some(tema => !temas.has(tema))) return degradar()
+      // El Worker guarda el token y solo responde con palabras. Esta página no puede leerlo.
+      worker = new Worker("/avisos?pase=" + canal.pase)
+      worker.onerror = degradar
+      worker.onmessage = ({ data }) => {
+        if (data === "cambio") aviso()
+        else if (data === "renovar") reconectar()
+        else if (data === "listo") {
+          window.clearTimeout(limite)
+          usarRespaldo(false)
+          aviso()
+        } else degradar()
       }
     }
-    // El SDK reintenta el socket. El sondeo periódico sigue funcionando aparte.
+    // Se reintenta cada minuto. El sondeo periódico sigue funcionando aparte.
     void conectar().catch(degradar)
     return () => {
       control.abort()
       window.clearTimeout(espera)
       window.clearTimeout(limite)
-      for (const canal of canales) void cliente.removeChannel(canal)
+      window.clearInterval(relevo)
+      worker?.terminate()
     }
   }, [actualizar, emp_id, area, rol, intento])
 
@@ -168,122 +136,111 @@ export function Espacio({ marca, salida }: { marca: ReactNode, salida: ReactNode
 
   const desactualizado = Boolean(fallo) || edad > 70
 
+  // Devuelve el motivo de un rechazo para mostrarlo junto a la decisión; el éxito se anuncia arriba.
   async function guardar(cambio: Cambio) {
-    if (datos?.modo !== "personal" || desactualizado || escribiendo.current) return false
+    if (!datos || desactualizado || escribiendo.current) return "Espera a que se actualicen los datos y vuelve a intentarlo."
     escribiendo.current = true
     consulta.current?.abort()
     consulta.current = null
     cambiarOcupado(true)
-    guardarAviso(undefined)
+    guardarAviso("")
+    const alcance = identidad.current
+    let error: string | null
     try {
-      const error = await registrar(cambio, datos.perfil)
-      const exito = "folio" in cambio
-        ? cambio.aprobar ? "Solicitud aprobada." : "Solicitud rechazada."
-        : "Solicitud enviada para revisión."
-      guardarAviso({ error: Boolean(error), texto: error ?? exito })
-      return !error
+      error = await registrar(cambio, datos.perfil)
     } catch {
-      guardarAviso({ error: true, texto: "Sin confirmación. Revisa el historial antes de reenviar." })
-      return false
-    } finally {
-      escribiendo.current = false
-      await actualizar()
-      cambiarOcupado(false)
+      error = "Sin confirmación. Revisa tus solicitudes antes de reenviar."
+    }
+    escribiendo.current = false
+    await actualizar()
+    cambiarOcupado(false)
+    if (!error && identidad.current === alcance) {
+      guardarAviso("folio" in cambio ? cambio.aprobar ? "Solicitud aprobada." : "Solicitud rechazada." : "Solicitud enviada para revisión.")
+    }
+    return error
+  }
+
+  const pestanas = datos ? vistasPara(datos.perfil.rol) : []
+  const permitida = pestanas.some(p => p.id === ruta)
+  const vista: Vista | undefined = permitida ? ruta as Vista : pestanas[0]?.id
+  // Un enlace antiguo o ajeno al rol abre la vista inicial con la dirección limpia.
+  useEffect(() => {
+    if (datos && ruta !== null && !permitida) window.history.replaceState(null, "", "/")
+  }, [datos, ruta, permitida])
+
+  function navegar(evento: MouseEvent<HTMLAnchorElement>, id: Vista) {
+    if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return
+    evento.preventDefault()
+    if (vista !== id || ruta !== id) {
+      guardarAviso("")
+      window.history.pushState(null, "", "?vista=" + id)
+      window.scrollTo(0, 0)
     }
   }
 
-  const elegir = (cambios: Seleccion) => seleccionar(actual => ({...actual,...cambios}))
-  const extra: VistaExcel | null = ruta === "expediente" || (rol === "rh" && (ruta === "jornada" || ruta === "control")) ? ruta : null
-  const vista = extra ?? (ruta && Object.hasOwn(vistas, ruta) ? ruta : rol === "empleado" ? "operacion" : "general")
-  const operacion = vista === "operacion" && datos?.modo === "personal"
-  const permisos = { guardar, ocupado: ocupado || desactualizado }
   const refrescar = (
     <button className="actualizar" onClick={actualizar} title="Actualizar datos">
       <span className="sr-only">Actualizar datos. </span><RefreshCw aria-hidden size={14} />{desactualizado ? "Sin dato fresco" : "Actualizado hace " + edad + " s"}
     </button>
   )
-  const registro = datos?.modo !== "nomina" && (vista === "personal" || vista === "general")
-  const navegacion = datos?.modo === "personal" && (
-    <nav className="navegacion" aria-label="Portal">
-      {Object.entries(vistas).map(([id, etiqueta]) => (
-        <a key={id} href={"?vista=" + id} aria-label={registro ? etiqueta : undefined} aria-current={vista === id ? "page" : undefined}
-          onClick={e => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-            e.preventDefault()
-            if (vista !== id) window.history.pushState(null, "", "?vista=" + id)
-          }}>{registro && id === "general" ? <><span className="nav-amplia">Vista general</span><span className="nav-breve">General</span></> : etiqueta}</a>
-      ))}
-      {datos.perfil.rol === "rh" && (
-        <a id="mapa-excel" aria-label="Libro de Excel" href="?vista=control&seccion=libro"
-          aria-current={vista==="control" ? "page" : undefined}
-          onClick={e=>{
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-            e.preventDefault()
-            const href = e.currentTarget.search
-            if (window.location.search !== href) window.history.pushState(null,"",href)
-            else document.getElementById("libro")?.focus()
-          }}>{registro ? <>Libro<span className="nav-amplia"> de Excel</span></> : "Libro de Excel"}</a>
-      )}
-    </nav>
-  )
+  const operar = { guardar, ocupado: ocupado || desactualizado }
   return (
-    <>
-      <header className={registro ? "registro" : operacion ? "compacto" : "portal"} data-zone={operacion ? "topnav" : "cabecera"}>
-        <div className="barra mx-auto max-w-7xl">
-          <span className="hidden md:block">
-            {datos?.modo === "personal" ? datos.perfil.alias + " · " + datos.perfil.emp_id : datos?.perfil.alias}
-          </span>
+    <div className="ql-tablero">
+      <header data-zone="topnav" className="cabecera">
+        <div className="barra">
           {marca}
-          {registro && navegacion}
-          <div className="herramientas"><Apariencia />{salida}</div>
+          {!desactualizado && pestanas.length > 1 && (
+            <nav aria-label="Portal" className="navegacion">
+              {pestanas.map(p => (
+                <a key={p.id} href={"?vista=" + p.id} aria-current={vista === p.id ? "page" : undefined}
+                  onClick={e => navegar(e, p.id)}>{p.nombre}</a>
+              ))}
+            </nav>
+          )}
+          <div className="herramientas">
+            {!desactualizado && datos && <span className="quien">
+              {datos.perfil.alias} · {datos.perfil.emp_id}
+            </span>}
+            <Apariencia />
+            {salida}
+          </div>
         </div>
       </header>
-      {!registro && navegacion}
-      <main key={JSON.stringify([rol,emp_id,area])} data-zone="page" className={`mx-auto max-w-7xl px-4 py-4 sm:px-6${registro ? " registro-hoja" : ""}`}>
+      <main key={JSON.stringify([rol,emp_id,area])} data-zone="page" className="pagina mx-auto max-w-7xl px-4 pt-3 pb-5 sm:px-6">
         {desactualizado && (
           <div data-state={datos ? "stale" : "error"} className="mensaje" role="alert">
-            {fallo || "La consulta venció."} {datos && "Cambios en pausa hasta actualizar."}
-            <button onClick={actualizar}><RefreshCw size={15} aria-hidden /> Reintentar</button>
+            <span>{fallo || "La consulta venció."} {datos && "Cambios en pausa hasta actualizar."}</span>
+            <button className="boton" onClick={actualizar}><RefreshCw size={15} aria-hidden /> Reintentar</button>
           </div>
         )}
         {respaldo && !desactualizado && datos && (
-          <div data-state="partial" className="mensaje riesgo" role="status">
-            {registro ? "Sin avisos en vivo. Actualización cada 60 s con esta pestaña visible." :
-              "Avisos en vivo interrumpidos. Consultamos los datos cada 60 segundos mientras esta pestaña esté visible."}
-            <button onClick={() => cambiarIntento(n => n + 1)}>{registro ? "Reconectar" : "Reconectar avisos"}</button>
+          <div data-state="partial" className="mensaje" role="status">
+            <span>Sin avisos en vivo. Actualización cada 60 s con esta pestaña visible.</span>
+            <button className="enlace" onClick={() => cambiarIntento(n => n + 1)}>Reconectar</button>
           </div>
         )}
         {!datos && !fallo && (
-          <div data-state="loading" role="status" aria-busy="true" className="estado">
-            Consultando tu expediente…
+          <div data-state="loading" role="status" aria-busy="true" className="cargando">Consultando tus datos…</div>
+        )}
+        {aviso && !desactualizado && datos && (
+          <div className="mensaje" role="status" data-state="success">
+            <span>{aviso}</span>
+            <button className="cerrar" onClick={() => guardarAviso("")} aria-label="Cerrar aviso"><X size={16} aria-hidden /></button>
           </div>
         )}
-        {aviso && datos?.modo === "personal" && (
-          <div className="mensaje" role={aviso.error ? "alert" : "status"}
-            data-state={aviso.error ? "error" : "success"}>
-            {aviso.texto}
-            <button onClick={() => guardarAviso(undefined)} aria-label="Cerrar aviso"><X size={16} aria-hidden /></button>
-          </div>
+        {datos && !desactualizado && vista === "vacaciones" && <Solicitudes datos={datos} {...operar} />}
+        {datos && !desactualizado && vista === "nomina" && (
+          <Nomina perfil={datos.perfil} recibos={datos.recibos} saldos={datos.saldos} ocupado={operar.ocupado} />
         )}
-        {datos?.modo === "nomina" && !desactualizado && (
-          <Nomina recibos={datos.recibos} actualizar={actualizar} />
-        )}
-        {datos?.modo === "personal" && !desactualizado && <>
-          {extra && <Consultas datos={datos} seleccion={seleccion} elegir={elegir} vista={extra}/>}
-          {vista === "general" && <General datos={datos} memoria={{ entrada: general, guardar: recordarGeneral }} />}
-          {vista === "personal" && <Personal datos={datos} seleccion={seleccion} elegir={elegir}
-            memoria={{ entrada: personal, guardar: recordarPersonal }} {...permisos} />}
-          {operacion && <Tablero datos={datos} {...permisos} refrescar={refrescar} />}
-          {vista === "asistente" && <><Asistente datos={datos} {...permisos} /><div className="mt-4"><Atajos rh={false} preparar={()=>seleccionar({})}/></div></>}
-        </>}
         {datos && (
           <footer className="pie">
-            <p role={!operacion && !desactualizado ? "status" : undefined}
-              data-state={!operacion && !desactualizado ? "success" : undefined}>Base de demostración: 18 dic 2026 · CDMX · Datos simulados · Sin pagos reales</p>
-            {!operacion && refrescar}
+            <p role={!desactualizado ? "status" : undefined} data-state={!desactualizado ? "success" : undefined}>
+              Corte: <time dateTime={datos.corte}>{datos.corte.split("-").reverse().join("/")}</time> · CDMX · Datos simulados · Sin pagos reales
+            </p>
+            {refrescar}
           </footer>
         )}
       </main>
-    </>
+    </div>
   )
 }

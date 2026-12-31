@@ -1,7 +1,7 @@
 import unittest
 from copy import deepcopy
 
-from etl.retorno import check_changes, reconcile, validate
+from etl.retorno import check_changes, project, reconcile, validate
 
 
 def sample():
@@ -37,6 +37,26 @@ def sample():
 class ReturnTests(unittest.TestCase):
     def setUp(self):
         self.roster = {f"E{i:02}": ("A", 12) for i in range(1, 11)}
+
+    def test_groups_follow_first_employee_key_not_row_or_area_order(self):
+        data = sample()
+        data["people"][0]["area"] = data["requests"][0]["area"] = "Z"
+        approved = {p["key"]: (p["area"], 12) for p in reversed(data["people"])}
+        for person in data["people"]:
+            person["area"] = "Grupo 01" if person["key"] == "E01" else "Grupo 02"
+        data["requests"][0]["area"] = "Grupo 01"
+        self.assertEqual(validate(data, "a" * 64, approved)["staff"], 10)
+        _, projected = project(data, "a" * 64, approved, approved)
+        self.assertEqual(projected["requests"][0]["area"], "Z")
+        self.assertEqual(data["requests"][0]["area"], "Grupo 01")
+        for change in ("Grupo 01", "A", "Grupo 03"):
+            invalid = deepcopy(data)
+            invalid["people"][2]["area"] = change
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate(invalid, "a" * 64, approved)
+        data["requests"][0]["area"] = "Z"
+        with self.assertRaisesRegex(ValueError, "owner, area"):
+            validate(data, "a" * 64, approved)
 
     def test_source_identity_must_not_come_from_the_incoming_projection(self):
         approved = {f"E{i:02}": ("A", 12) for i in range(1, 11)}

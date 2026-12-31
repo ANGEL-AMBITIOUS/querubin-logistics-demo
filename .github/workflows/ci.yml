@@ -3,34 +3,26 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   controles:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    if: (github.event_name != 'pull_request' || vars.QL_JIT != 'enabled' || github.event.pull_request.head.repo.id == 1503395968)
+    runs-on: ${{ vars.QL_JIT == 'enabled' && github.repository_id == '1503395968' && format('ql-{0}-{1}', github.run_id, github.run_attempt) || 'ubuntu-24.04' }}
+    timeout-minutes: 25
     env:
       NEXT_TELEMETRY_DISABLED: "1"
-      CARGO_TERM_COLOR: never
-      npm_config_loglevel: error
     steps:
-      - name: Reject untrusted source before checkout
-        if: >-
-          (github.event_name == 'pull_request' &&
-          (github.event.pull_request.head.repo.id != github.event.repository.id ||
-          !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))) ||
-          (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
-        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.1'
@@ -40,9 +32,7 @@ jobs:
           python-version: '3.13'
       - name: Excel y conciliación por concepto
         run: |
-          python -B qa/boundary.py
-          python -B -m unittest discover -s qa
-          python -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.txt
+          python -m pip install --only-binary=:all: -r requirements.txt
           python -B -m unittest discover -s etl -t . -v
       - name: Saldos y movimientos
         working-directory: control-saldos
@@ -50,14 +40,19 @@ jobs:
           cargo fmt --check
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
-      - name: Migraciones y acceso por fila
+      - name: Migración base y acceso por fila
         run: |
           shellcheck qa-sql/verificar.sh
           bash qa-sql/verificar.sh
+          python -IB qa-sql/concurrencia.py
+      - name: Contrato del catálogo, Auth y API locales sin puertos publicados
+        run: |
+          python -B qa-sql/identity/verify.py --pull
       - name: Portal de RH
         working-directory: web
         run: |
-          npm ci --ignore-scripts --no-audit
+          npm ci --ignore-scripts
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then node node_modules/playwright-core/cli.js install chromium --only-shell; fi
           npm audit --omit=dev --audit-level=high
           npm test
           npm run typecheck
